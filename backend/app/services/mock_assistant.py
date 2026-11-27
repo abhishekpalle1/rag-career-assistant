@@ -112,7 +112,7 @@ MOCK_ANSWERS: tuple[MockAnswer, ...] = (
             "professional systems and portfolio projects are kept separate.\n"
             "- [PRODUCTION_AI_SYSTEM_TITLE_TO_BE_PROVIDED] — professional work at "
             "[EMPLOYER_1_NAME_TO_BE_PROVIDED]\n"
-            "- AI Career Portfolio and Resume RAG Assistant — personal portfolio project, "
+            "- RAG Career Assistant — personal portfolio project, "
             "not an employer deployment"
         ),
         citations=(
@@ -120,7 +120,7 @@ MOCK_ANSWERS: tuple[MockAnswer, ...] = (
                 "C1",
                 "project-portfolio-rag-001",
                 "portfolio-rag-placeholder",
-                "AI Career Portfolio project notes (placeholder)",
+                "RAG Career Assistant project notes (placeholder)",
                 "PORTFOLIO_PROJECT",
                 "Project Overview",
                 "PORTFOLIO",
@@ -177,7 +177,7 @@ MOCK_ANSWERS: tuple[MockAnswer, ...] = (
                 "C1",
                 "project-portfolio-rag-stack-001",
                 "portfolio-rag-placeholder",
-                "AI Career Portfolio project notes (placeholder)",
+                "RAG Career Assistant project notes (placeholder)",
                 "PORTFOLIO_PROJECT",
                 "Technology Stack",
                 "PORTFOLIO",

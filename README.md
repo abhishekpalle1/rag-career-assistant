@@ -1,8 +1,6 @@
-# AI Career Portfolio and Resume RAG Assistant
+# rag-career-assistant
 
-A recruiter-facing single-page portfolio with an AI career assistant that answers questions
-strictly from approved career materials. Every answer is grounded and citation-validated in the
-backend; citations are kept internal and not shown to recruiters.
+Production RAG application with vector retrieval, grounded LLM generation, citations, guardrails, evaluations, CI/CD, and a React/FastAPI architecture.
 
 **Current status: Phase 5 complete.** The live Gemini + Pinecone RAG path is verified against the 13
 indexed résumé chunks and runs behind deterministic input, retrieval, and output guardrails

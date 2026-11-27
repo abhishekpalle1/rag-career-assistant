@@ -27,7 +27,7 @@ export const professionalExperience: ExperienceItem[] = [
     endDate: 'December 2019',
     isCurrent: false,
     isInternship: true,
-    role: 'Machine Learning Engineering',
+    role: 'Machine Learning Engineer',
     summary:
       'Developed ML solutions for demand forecasting and anomaly detection, improving operational planning and decision-making.',
     sourceIds: ['approved-career-profile'],
