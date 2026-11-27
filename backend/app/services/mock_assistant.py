@@ -124,7 +124,7 @@ MOCK_ANSWERS: tuple[MockAnswer, ...] = (
                 "PORTFOLIO_PROJECT",
                 "Project Overview",
                 "PORTFOLIO",
-                "/projects/ai-career-portfolio",
+                "/projects/rag-career-assistant",
                 "[EXCERPT_TO_BE_PROVIDED] A React and FastAPI portfolio assistant built as "
                 "a personal project. Not deployed for any employer.",
             ),
@@ -181,7 +181,7 @@ MOCK_ANSWERS: tuple[MockAnswer, ...] = (
                 "PORTFOLIO_PROJECT",
                 "Technology Stack",
                 "PORTFOLIO",
-                "/projects/ai-career-portfolio",
+                "/projects/rag-career-assistant",
                 "[EXCERPT_TO_BE_PROVIDED] React, TypeScript, Vite, FastAPI, and Pydantic are "
                 "used in this portfolio project.",
             ),

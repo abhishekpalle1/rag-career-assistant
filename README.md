@@ -339,8 +339,12 @@ Manager for Cloud Run and are never set in GitHub.
 
 ### Custom domain
 
-- The site is served from the root of `https://abhishekpalle.com`, so `VITE_BASE_PATH` is `/`.
-  Back on the `github.io` project URL it would need `/ai-career-portfolio/` again.
+- Production application URL: <https://abhishekpalle.com/>. It is served from the domain root,
+  so `VITE_BASE_PATH` is `/`.
+- GitHub repository: <https://github.com/abhishekpalle1/rag-career-assistant> (source only, not
+  where the app is served).
+- With a custom domain configured, GitHub Pages redirects the `github.io` project URL to the
+  custom domain, so no repository subpath is used as a fallback.
 - `FRONTEND_ORIGINS` must list the exact origin (scheme + host). No backend image rebuild is
   needed for a CORS change.
 - Each Cloud Run environment-variable update creates a new revision; confirm it serves traffic.

@@ -1,5 +1,5 @@
 [project]
-name = "ai-career-portfolio-backend"
+name = "rag-career-assistant-backend"
 version = "0.1.0"
 description = "FastAPI backend for the AI Career Portfolio and Resume RAG Assistant."
 requires-python = ">=3.11"
