@@ -67,10 +67,17 @@ describe('ExperienceSection', () => {
     render(<ExperienceSection />);
 
     for (const item of publishableExperience(professionalExperience)) {
-      expect(screen.getByText(item.organization)).toBeInTheDocument();
-      expect(screen.getByRole('heading', { level: 3, name: item.role })).toBeInTheDocument();
+      // Role titles are not unique across entries, so scope each check to its organization's row.
+      const row = screen.getByText(item.organization).closest('li');
+
+      expect(row).not.toBeNull();
       expect(
-        screen.getByText(new RegExp(`${item.startDate}\\s*–\\s*${item.endDate}`)),
+        within(row as HTMLElement).getByRole('heading', { level: 3, name: item.role }),
+      ).toBeInTheDocument();
+      expect(
+        within(row as HTMLElement).getByText(
+          new RegExp(`${item.startDate}\\s*–\\s*${item.endDate}`),
+        ),
       ).toBeInTheDocument();
     }
   });
