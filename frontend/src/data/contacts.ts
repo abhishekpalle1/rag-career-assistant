@@ -73,7 +73,7 @@ function displayHost(url: string): string {
 const PUBLIC_PROFILES = {
   email: 'abhishekpalle1@gmail.com',
   linkedInUrl: 'https://www.linkedin.com/in/apalle1',
-  githubUrl: 'https://github.com/apalle1',
+  githubUrl: 'https://github.com/abhishekpalle1',
 };
 
 export const contactMethods: ContactMethod[] = buildContactMethods({

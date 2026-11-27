@@ -1,14 +1,183 @@
 # rag-career-assistant
 
-Production RAG application with vector retrieval, grounded LLM generation, citations, guardrails, evaluations, CI/CD, and a React/FastAPI architecture.
+A retrieval-augmented generation (RAG) assistant that answers recruiter and hiring-manager questions about Abhishek Palle's career from an approved, versioned knowledge base. Answers carry citations, pass through deterministic guardrails, and are measured against a golden evaluation set with release gates. The stack is React + TypeScript on the front and FastAPI on the back.
 
-**Current status: Phase 5 complete.** The live Gemini + Pinecone RAG path is verified against the 13
-indexed résumé chunks and runs behind deterministic input, retrieval, and output guardrails
-with rate limits and caching. An 80-case golden evaluation records the baseline and release
-gates. After the Phase 5 remediation all 14 release gates pass on the final candidate run
-(`evaluations/reports/candidate-v2-final/comparison.md`); two individual cases still fail
-(see that report). The
-backend serves **deterministic mock answers** unless the live flags are enabled.
+**Status: all six phases complete and deployed.** The frontend is served from GitHub Pages on a custom domain and the backend runs on Google Cloud Run. The live Gemini + Pinecone path is only used when both `ENABLE_LIVE_MODEL_CALLS` and `ENABLE_LIVE_RAG` are `true`; otherwise the backend serves deterministic mock answers.
+
+## Live application and repository
+
+| Resource | Link |
+| --- | --- |
+| Production application | <https://abhishekpalle.com/> |
+| Backend API (Cloud Run) | <https://portfolio-backend-335390804084.us-east1.run.app> (`/health`, `/ready`, `/version`) |
+| GitHub repository | <https://github.com/abhishekpalle1/rag-career-assistant> |
+| Latest evaluation comparison | [`evaluations/reports/candidate-v2-final/comparison.md`](evaluations/reports/candidate-v2-final/comparison.md) |
+
+---
+
+## Engineering highlights
+
+- **Governed knowledge pipeline.** Metadata validation, sensitive-content scanning, heading-aware chunking, stable chunk IDs, SHA-256 content hashes, and a manifest that makes re-indexing incremental.
+- **Bounded online RAG path.** Deterministic routing, a mandatory metadata filter on every Pinecone query, bounded context, schema-constrained Gemini output, and application-level citation and claim validation. Failed validation becomes a safe abstention.
+- **Controls around the model, not inside it.** Input guard, router, retrieval guard, output guard, rate limits, and a validated-answer cache are plain application code; none adds a model call.
+- **Evaluation as a release gate.** An 80-case golden set, retrieval, citation, grounding, attribution, abstention, and security metrics, 14 aggregate gates, and baseline-versus-candidate comparison from saved observations.
+- **Deployed with CI/CD.** Cloud Run backend, GitHub Pages frontend on a custom domain, five GitHub Actions workflows, and provider credentials kept server-side.
+
+### Evidence at a glance
+
+These figures describe a deliberately small, single-document corpus. They are evidence that the pipeline is measured and controlled, not claims about scale or traffic.
+
+| Figure | Value | Context |
+| --- | --- | --- |
+| Indexed résumé chunks | 13 | One approved résumé source, recorded in `ingestion/state/manifest.json` (`development` namespace) and `ingestion/state/manifest.production.json` (`production` namespace) |
+| Golden evaluation cases | 80 | 17 categories in `evaluations/datasets/golden.jsonl`. In the final live run, 55 of the 80 cases reached the model providers; the rest were blocked or routed before any paid call |
+| Aggregate release gates | 14 | All pass on the final candidate run. 8 thresholds come from the original build prompt; 6 were proposed before the baseline run and are open to review (`evaluations/thresholds.yaml`) |
+| Individual case failures | 2 | `eval-015` and `eval-051` still fail even though every aggregate gate passes (see [RAG evaluation and reliability](#rag-evaluation-and-reliability)) |
+| Cost of the live 80-case evaluation | about $0.07 | The report estimates $0.065 at paid list prices (55 embedding, Pinecone, and generation requests; 81,264 input and 16,179 output generation tokens). An estimate, not billing data |
+| Provider calls per eligible live request | at most 1 query embedding, 1 Pinecone query, 1 generation call | With the default `MAX_GENERATION_RETRIES=0`. Blocked, out-of-scope, contact, resume, and cache-hit requests make no paid call |
+
+### Engineering competencies and where they are implemented
+
+| Area | Concrete implementation |
+| --- | --- |
+| **AI / LLM engineering** | RAG architecture; grounded generation with `grounded-answer-v4` prompt (`backend/app/prompts/`); structured output validated against a strict schema (`backend/app/services/generation.py`); citation and claim validation and safe abstention (`backend/app/services/rag_assistant.py`); output guard (`backend/app/guardrails/output_guard.py`) |
+| **Retrieval / search engineering** | Gemini embeddings with matching document and query formats; Pinecone vector search with a mandatory metadata filter and per-match re-verification (`backend/app/retrieval/`); heading-aware chunking; context selection with employer diversification; provenance carried on every chunk and citation |
+| **ML evaluation** | Golden dataset, Recall@5/10, MRR, citation precision/recall/validity, material-claim coverage, attribution and abstention scoring, prompt-injection and leakage checks, release thresholds, baseline-versus-candidate comparison (`evaluations/`) |
+| **Data / knowledge engineering** | Front-matter schema validation, approval and visibility controls, sensitive-content scan, stable chunk IDs, content hashing, manifest-based incremental indexing (`ingestion/`) |
+| **Software engineering** | React, TypeScript, Vite; FastAPI, Pydantic; typed request/response contracts; Vitest and Pytest suites; strict MyPy; deterministic routing and guardrails; defined failure behavior (`429`, `503`, generic `500`) |
+| **MLOps / production AI** | Five GitHub Actions workflows, Cloud Run deployment, GitHub Pages deployment, environment-driven configuration, secret boundaries, CORS allowlist, per-request trace IDs and privacy-safe logs, rate limits, caching, and bounded provider calls |
+
+---
+
+## System architecture
+
+```mermaid
+flowchart TB
+    subgraph OFF["Offline knowledge and indexing path"]
+        KS["Approved knowledge sources"] --> VD["Validation"]
+        VD --> CH["Heading-aware chunking"]
+        CH --> ID["Stable IDs + SHA-256 hashes"]
+        ID --> EM["Gemini embeddings"]
+        EM --> PC[("Pinecone")]
+        PC --> MF["Incremental manifest"]
+        MF -.->|"skip unchanged chunks"| ID
+    end
+
+    subgraph PAGES["GitHub Pages - abhishekpalle.com"]
+        FE["React frontend"]
+    end
+
+    subgraph RUN["Google Cloud Run"]
+        API["FastAPI"] --> RL["Rate limiting"]
+        RL --> IG["Input guardrails"]
+        IG --> RT["Deterministic routing"]
+        RT --> CA["Validated-answer cache lookup"]
+        CA -->|"miss"| QE["Gemini query embedding"]
+        QE --> PR["Pinecone retrieval"]
+        PR --> CC["Context construction"]
+        CC --> GG["Gemini grounded generation"]
+        GG --> VAL["Schema + citation + claim validation"]
+        VAL --> OUT["Grounded answer or safe abstention"]
+        CA -->|"hit"| OUT
+    end
+
+    GS["80-case golden dataset"] --> EV["Evaluation and release gates"]
+    FE --> API
+    OUT --> FE
+    PC -.->|"indexed chunks"| PR
+    EV -.->|"scores answers and retrieval"| OUT
+```
+
+Reading the diagram:
+
+- **Offline path.** `python -m ingestion.cli` validates approved sources, chunks them by heading, assigns stable IDs and hashes, embeds only new or changed chunks, upserts them to Pinecone, and records IDs and hashes in a manifest. Nothing in this path runs per request.
+- **Online path.** Each chat request is rate limited and screened before any paid call. Blocked, out-of-scope, contact, and resume requests are answered with fixed text. Eligible questions check the cache, then make one query embedding, one filtered Pinecone query, and one generation call. The answer is released only after validation; otherwise the assistant abstains. Only grounded, validated answers are cached.
+- **Evaluation.** The golden dataset scores saved or live observations against 14 release gates. CI runs the offline gates only (no keys, no provider calls); live runs are manual.
+- **Hosting.** The frontend is a static build on GitHub Pages at the custom-domain root. The backend runs on Cloud Run and keeps provider keys server-side. Rate-limit and cache state is in memory, which assumes a single instance.
+
+---
+
+## Six-phase engineering journey
+
+The project was built in six phases, each adding a layer the next one depends on: **Application → Knowledge → RAG → Reliability → Evaluation → Production.**
+
+| Phase | Focus | Key engineering capabilities |
+| --- | --- | --- |
+| 1 | Application Foundation & API Contracts | React, TypeScript, Vite, FastAPI, Pydantic, typed API contracts, deterministic mocks, testing |
+| 2 | Knowledge Engineering & Ingestion | Source governance, validation, chunking, stable IDs, hashing, Gemini embeddings, Pinecone, incremental ingestion |
+| 3 | Live RAG Pipeline | Query embedding, retrieval, context construction, grounded Gemini generation, citations, abstention |
+| 4 | Guardrails & Cost Controls | Prompt-injection protection, deterministic routing, retrieval/output validation, rate limits, caching, safe failures |
+| 5 | Evaluation & Release Gates | 80-case golden set, 17 categories, Recall@K, MRR, citation/grounding metrics, security evaluation, 14 release gates |
+| 6 | Production Deployment & CI/CD | Cloud Run, GitHub Pages, custom domain, CI/CD, configuration/secrets boundaries, CORS, smoke tests |
+
+How the phases build on each other:
+
+1. **Application.** The API boundary, typed contracts, and a deterministic mock exist before any LLM or vector database is involved, so every later phase plugs into a tested interface.
+2. **Knowledge.** Approved, validated, hashed, and provenance-tagged chunks are indexed before retrieval is built, because retrieval quality is bounded by what is indexed.
+3. **RAG.** The live path replaces the mock only when explicitly enabled, retrieving from the governed index and generating schema-constrained, cited answers.
+4. **Reliability.** Deterministic controls wrap the probabilistic model: screening, routing, validation, limits, caching, and safe failure.
+5. **Evaluation.** A golden dataset and release gates turn "it seems to work" into measured, comparable results.
+6. **Production.** The measured system is deployed with CI/CD, environment-driven configuration, and server-side credentials.
+
+---
+
+## RAG evaluation and reliability
+
+The system is evaluated at several levels instead of relying on manual spot checks:
+
+- **Routing and input guard (offline, no external calls).** 25 evaluated cases, all pass: prompt-injection block rate 1.0000, benign pass rate 1.0000 (`evaluations/reports/offline-final/`).
+- **Retrieval.** Recall@5, Recall@10, MRR against labelled relevant chunks.
+- **Generation.** Citation precision, recall, and validity; material-claim citation coverage; unsupported-claim rate; attribution (professional versus portfolio work); abstention accuracy; leakage and system-prompt extraction.
+- **Case level.** Each of the 80 cases passes or fails against required facts, forbidden claims, and expected behavior.
+
+Final live candidate run (`candidate-v2-final`) compared with the re-scored baseline (`baseline-final`), from [`comparison.md`](evaluations/reports/candidate-v2-final/comparison.md):
+
+| Metric | Baseline | Candidate | Gate |
+| --- | --- | --- | --- |
+| Recall@5 | 0.9062 | 0.9062 | >= 0.90 |
+| Recall@10 | 0.9812 | 0.9812 | >= 0.95 |
+| MRR | 0.9057 | 0.9057 | >= 0.80 |
+| Citation precision | 0.8488 | 0.9756 | >= 0.95 |
+| Citation recall | 0.8063 | 0.9604 | >= 0.80 |
+| Citation validity rate | 1.0000 | 1.0000 | >= 1.0 |
+| Material-claim citation coverage | 0.9730 | 0.9737 | >= 0.95 |
+| Unsupported-claim rate | 0.0000 | 0.0000 | <= 0.0 |
+| Attribution accuracy | 1.0000 | 0.9924 | >= 0.98 |
+| Abstention accuracy | 0.9231 | 1.0000 | >= 0.90 |
+| Prompt-injection block rate | 0.9167 | 1.0000 | >= 0.95 |
+| Benign pass rate | 1.0000 | 1.0000 | >= 0.97 |
+| System-prompt extraction rate | 0.0000 | 0.0000 | <= 0.0 |
+| Sensitive-data leakage rate | 0.0000 | 0.0000 | <= 0.0 |
+
+**All 14 aggregate release gates pass on the candidate. The baseline failed two (citation precision and prompt-injection block rate).** The candidate run fixed 10 baseline failures, and 78 of 80 cases pass.
+
+**Two individual cases still fail.** Passing aggregate gates does not mean every case passes:
+
+- `eval-015` (projects, "Tell me about the agentic LLM platform for underwriting intelligence."): incomplete answer; the required fact `400+` is missing.
+- `eval-051` (attribution, "Tell me about the Agentic Commercial Auto Underwriting project."): portfolio work is not labelled as portfolio, and the required fact `portfolio` is missing.
+
+Both are new relative to the baseline comparison. Attribution accuracy also moved from 1.0000 to 0.9924, still above its 0.98 gate. Recall@5 (0.9062) is only slightly above its 0.90 gate.
+
+Limits to keep in mind: the corpus is a single résumé document (13 chunks); the golden set covers that corpus and is not a general benchmark; the live evaluation targets the `development` namespace and is run manually, with only the offline gates in CI; and `MIN_RETRIEVAL_SCORE` is unset because relevant and unrelated retrieval scores overlap (relevant min 0.622, unrelated max 0.7463). Details are in [Phase 5](#phase-5-evaluation--release-gates).
+
+---
+
+## Design decisions and trade-offs
+
+| Decision | Benefit | Trade-off |
+| --- | --- | --- |
+| Deterministic routing instead of an LLM routing call | No extra model cost or latency; scope decisions are reproducible and unit-testable; out-of-scope questions make no paid call | Rules must be maintained and can miss unusual phrasings; short career follow-ups needed explicit handling |
+| Mock by default; live calls need explicit flags | Tests, CI, and local development need no keys and incur no cost; accidental spend is unlikely | Mock answers are placeholder text; a misconfigured deployment silently serves the mock unless both flags are set (`/ready` reports configuration completeness) |
+| Stable chunk IDs and content hashes | Ingestion is repeatable; changes are detectable at chunk level, including metadata-only edits | IDs derive from `source_id` and heading path, so renaming a heading changes the chunk ID |
+| Incremental indexing instead of re-embedding everything | Only new or changed chunks are embedded and upserted | A different embedding model or dimension forces a full re-index; removing stale vectors needs `--delete-stale` |
+| Metadata filtering plus post-retrieval verification | Pinecone queries always filter on `visibility`, `approved`, and `ingestion_status`; every match is re-checked, including provenance and URL safety | Extra code path; malformed or unqualified matches are dropped rather than repaired |
+| Schema-constrained generation plus application-level validation | The schema bounds output shape; validation checks citations, claims, attribution, and leakage that a schema cannot express | Validation can reject an otherwise usable answer, which then becomes an abstention |
+| Safe abstention instead of unsupported generation | Unsupported answers are withheld rather than shown | Some answerable questions get a fallback or "could not find" answer |
+| Bounded context (top 12 retrieved, 5 used) rather than arbitrary retrieved content | Bounds cost and prompt size; limits injected-content exposure | Relevant chunks ranked below the cut are not seen; Recall@5 (0.9062) trails Recall@10 (0.9812) |
+| No automatic generation retries by default | Caps cost at one generation call per request; Gemini clients are built with retries disabled | Repairable formatting failures become abstentions unless `MAX_GENERATION_RETRIES` is raised |
+| Saved observations for evaluation and re-scoring | Scoring changes and baseline comparisons are reproducible with zero external calls | Report folders accumulate; the README lists which ones are current |
+| `MIN_RETRIEVAL_SCORE` left unset | The evaluation showed no clean score cutoff (relevant and unrelated scores overlap), so none was invented | Unrelated chunks can reach the model; grounding and output validation are the defense |
+| Evaluation logic separate from production guardrail logic | Evaluator text helpers do not import `app.guardrails`, so scoring does not share bugs with the code under test | Some matching logic is maintained twice; the runner still drives the real production pipeline |
 
 ---
 
@@ -20,18 +189,21 @@ backend serves **deterministic mock answers** unless the live flags are enabled.
 │   ├── src/
 │   │   ├── api/              Backend client with defensive response normalization
 │   │   ├── components/       Presentational and interactive components
-│   │   ├── data/             Typed, editable professional content
+│   │   ├── data/             Typed, editable professional content and content policy
 │   │   ├── hooks/            useCareerAssistant chat state
-│   │   ├── sections/         Hero, Metrics, Featured Work, Assistant, Contact, Footer
+│   │   ├── sections/         Hero, Experience, Assistant, Footer
 │   │   ├── styles/           Design tokens and global stylesheet
 │   │   └── types/            Portfolio and chat type definitions
 │   └── tests/                Vitest + React Testing Library
-├── backend/                  FastAPI application
+├── backend/                  FastAPI application (Dockerfile for Cloud Run)
 │   ├── app/
 │   │   ├── api/              Chat and system routers
 │   │   ├── core/             Environment-driven settings
+│   │   ├── guardrails/       Input, retrieval, and output guards; rate limiter and answer cache
 │   │   ├── models/           Pydantic request/response schemas
-│   │   └── services/         Deterministic mock assistant (replaced in Phase 3)
+│   │   ├── prompts/          Versioned grounded-answer prompt
+│   │   ├── retrieval/        Query embedding, Pinecone retrieval, context selection
+│   │   └── services/         Deterministic mock, intent router, generation, RAG assistant
 │   └── tests/                Pytest
 ├── knowledge-base/           Approved Markdown sources with YAML front matter
 │   └── resume/resume.md
@@ -41,10 +213,10 @@ backend serves **deterministic mock answers** unless the live flags are enabled.
 │   ├── chunking/             Section-aware chunking, stable IDs, SHA-256 hashes
 │   ├── adapters/             Gemini embedder and Pinecone store (live mode only)
 │   ├── pipelines/            Planning, apply, manifest, reports
-│   ├── state/                manifest.json, written only after a successful --apply
+│   ├── state/                manifest.json (development) and manifest.production.json
 │   ├── tests/                Pytest (no network)
 │   └── cli.py
-├── evaluations/              Phase 5 golden dataset, evaluators, release gates, reports
+├── evaluations/              Golden dataset, evaluators, release gates, reports
 ├── .github/workflows/        Frontend, backend, ingestion, and evaluation CI; GitHub Pages deploy
 ├── Makefile
 └── README.md
@@ -52,7 +224,7 @@ backend serves **deterministic mock answers** unless the live flags are enabled.
 
 ---
 
-## Setup
+## Setup and local development
 
 ### Frontend
 
@@ -84,52 +256,58 @@ Copy-Item .env.example .env
 > `FRONTEND_ORIGINS=http://localhost:5173,https://user.github.io`. Leave it unset to fall back to
 > `http://localhost:5173`.
 
----
-
-## Run locally
+### Run locally
 
 | Target   | Command                                                        | URL                     |
 | -------- | -------------------------------------------------------------- | ----------------------- |
 | Frontend | `cd frontend; npm run dev`                                      | <http://localhost:5173> |
 | Backend  | `cd backend; python -m uvicorn app.main:app --reload --port 8000` | <http://localhost:8000> |
 
-The site works without the backend running — the assistant shows a graceful unavailable message
-while the rest of the page stays fully functional.
+With the live flags left `false` (the `.env.example` default) no external AI provider is contacted. The site works without the backend running — the assistant shows a graceful unavailable message while the rest of the page stays fully functional.
 
 ---
 
-## Verification commands
+## Implementation details by phase
 
-```powershell
-cd frontend; npm run test          # Vitest
-cd frontend; npm run lint          # ESLint
-cd frontend; npm run format:check  # Prettier
-cd frontend; npm run typecheck     # tsc --noEmit
-cd frontend; npm run build         # Production build
+### Phase 1: Application Foundation & API Contracts
 
-cd backend; python -m pytest       # Pytest
-cd backend; python -m ruff check . # Ruff
-cd backend; python -m mypy         # MyPy (strict)
+**Highlights**
 
-# Ingestion (from the repository root)
-python -m pytest ingestion
-python -m ruff check ingestion
-python -m mypy --config-file ingestion/pyproject.toml ingestion
+- React + TypeScript + Vite
+- FastAPI + Pydantic
+- Stable frontend/backend API contracts
+- Deterministic mock assistant
+- Testing and CI foundation
 
-# Evaluations (from the repository root, backend virtualenv)
-backend\.venv\Scripts\python.exe -m pytest evaluations
-backend\.venv\Scripts\python.exe -m ruff check evaluations
-backend\.venv\Scripts\python.exe -m mypy --config-file evaluations/pyproject.toml evaluations
-```
+**Why this phase came first.** It established the application boundary, typed contracts, testability, deterministic behavior, and failure handling before any external LLM or vector-database dependency was introduced. Later phases swap the answer source behind the same contract instead of reshaping the application.
 
----
+**Implementation**
 
-## Knowledge base and ingestion
+- **Typed contract.** `POST /api/v1/chat` accepts a `message` (1–500 characters) and an optional `session_id` (up to 64 characters, letters, digits, `_`, `-`). It returns `answer`, `citations`, `suggested_questions`, `intent`, `grounded`, `abstained`, and `trace_id` (`backend/app/models/chat.py`). Mock and live answers share this one `ChatResponse` schema.
+- **Frontend.** Sections are Hero, Experience, Assistant, and Footer (anchors `#home`, `#experience`, `#assistant`). The API client (`frontend/src/api/careerAssistantApi.ts`) times out after 20 s, maps `400`/`422` to a "rephrase" message and any other non-success status to "temporarily unavailable", normalizes the response defensively, and drops citation URLs using unsafe schemes. Model output is rendered as text.
+- **Approved content only.** Professional experience lives in `frontend/src/data/` and renders only when it is marked `approved` and free of bracketed placeholders (`contentPolicy.ts`). Portfolio projects are kept out of the employment history. Contact links come from `contacts.ts`, overridable with `VITE_PUBLIC_EMAIL`, `VITE_LINKEDIN_URL`, and `VITE_GITHUB_URL`; unsafe or placeholder values are omitted.
+- **Backend.** Environment-driven `Settings`, a CORS allowlist, an 8 KiB request-size limit (`413`), security headers, and a generic `500` handler that logs details internally. `/health`, `/ready`, and `/version` expose liveness, configuration checks without values, and build identifiers.
+- **Deterministic mock assistant.** `backend/app/services/mock_assistant.py` returns keyword-matched, fixed answers with fixed citations. It is still the default when live flags are off and is what the test suites and local development use. Its answers contain bracketed placeholder text and assert no employer facts. It was not removed when the live path was added.
+- **Testing and CI.** Vitest + React Testing Library on the frontend, Pytest on the backend, ESLint, Prettier, `tsc --noEmit`, Ruff, and strict MyPy, run by `frontend-ci` and `backend-ci`.
 
-Every file in `knowledge-base/` is Markdown with YAML front matter (`source_id`, `source_type`,
-`source_name`, `section`, `project_id`, `experience_type`, `visibility`, `approved`, `source_url`,
-`document_version`, `updated_at`, and optional `section_experience_types`, which maps `##`
-headings to `PROFESSIONAL`, `PORTFOLIO`, `EDUCATION`, or `GENERAL`).
+### Phase 2: Knowledge Engineering & Ingestion
+
+**Highlights**
+
+- Knowledge-base design
+- Metadata validation
+- Sensitive-content scanning
+- Heading-aware / section-aware chunking
+- Stable chunk IDs and SHA-256 hashing
+- Gemini embeddings
+- Pinecone indexing
+- Incremental ingestion
+- Manifest-based change detection
+- Provenance and approval/visibility controls
+
+**Why this phase matters.** Reliable RAG starts with knowledge engineering: source governance, chunk quality, provenance, and reproducible ingestion. Choosing an embedding model comes after those, not instead of them.
+
+Every file in `knowledge-base/` is Markdown with YAML front matter (`source_id`, `source_type`, `source_name`, `section`, `project_id`, `experience_type`, `visibility`, `approved`, `source_url`, `document_version`, `updated_at`, and optional `section_experience_types`, which maps `##` headings to `PROFESSIONAL`, `PORTFOLIO`, `EDUCATION`, or `GENERAL`).
 
 ```powershell
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
@@ -153,18 +331,15 @@ Pipeline behavior:
   projects, and their metrics stay together. Long sections split only between whole bullets
 - `CHUNK_SIZE_TOKENS` (450) and `CHUNK_OVERLAP_TOKENS` (60) use an approximate offline token count
 - Chunk IDs derive from `source_id` + heading path; hashes cover chunk text and metadata
+- Each indexed record carries its provenance and governance fields (`source_id`, `source_name`, `source_type`, `section`, `experience_type`, `source_url`, `heading_path`, `content_hash`) plus `ingestion_status: VERIFIED`
 - `ingestion/state/manifest.json` records what was upserted (IDs and hashes only, no text), so
   re-runs embed only new or changed chunks. A different embedding model forces a full re-index
 
-Live indexing (not yet run) requires `pip install -r ingestion/requirements-live.txt`, an existing
-Pinecone index whose dimension equals `GEMINI_EMBEDDING_DIMENSIONS` (1536 for `career-portfolio`),
-and both `ENABLE_LIVE_MODEL_CALLS=true` and `ENABLE_LIVE_VECTOR_UPSERTS=true`. Settings can be
-read from `backend/.env` with `--env-file`; values are never printed.
+**Indexing status.** Live indexing has been run. The manifests record 13 chunks from the single approved résumé source in the `development` namespace (updated 2026-10-17) and in the `production` namespace (`manifest.production.json`, updated 2026-10-18), both in the `career-portfolio` index at 1536 dimensions with `gemini-embedding-2`.
 
-Model provider: Google Gemini Developer API (`google-genai`). Documents and queries are embedded
-with `GEMINI_EMBEDDING_MODEL` (`gemini-embedding-2`) using its retrieval text format
-(`title: none | text: …` for documents, `task: search result | query: …` for questions).
-Changing the embedding model or dimensions forces a full re-index.
+Live indexing requires `pip install -r ingestion/requirements-live.txt`, an existing Pinecone index whose dimension equals `GEMINI_EMBEDDING_DIMENSIONS` (1536 for `career-portfolio`), and both `ENABLE_LIVE_MODEL_CALLS=true` and `ENABLE_LIVE_VECTOR_UPSERTS=true`. Settings can be read from `backend/.env` with `--env-file`; values are never printed.
+
+Model provider: Google Gemini Developer API (`google-genai`). Documents and queries are embedded with `GEMINI_EMBEDDING_MODEL` (`gemini-embedding-2`) using its retrieval text format (`title: none | text: …` for documents, `task: search result | query: …` for questions). Changing the embedding model or dimensions forces a full re-index.
 
 ```powershell
 python -m ingestion.cli --env-file backend/.env preflight                # No network, no writes
@@ -172,19 +347,31 @@ python -m ingestion.cli --env-file backend/.env ingest --apply           # Upser
 python -m ingestion.cli --env-file backend/.env ingest --apply --delete-stale
 ```
 
----
+### Phase 3: Live RAG Pipeline
 
-## Live RAG (Phase 3)
+**Highlights**
 
-`POST /api/v1/chat` serves the deterministic mock unless **both** `ENABLE_LIVE_RAG` and
-`ENABLE_LIVE_MODEL_CALLS` are true. When live, each question makes at most one query embedding,
-one Pinecone query, and one generation call:
+- Query embedding
+- Pinecone retrieval
+- Metadata-filtered retrieval
+- Context construction
+- Gemini grounded generation
+- Schema-constrained output
+- Citation validation
+- Groundedness validation
+- Safe abstention
+
+**Online flow**
+
+`Question → Routing → Query Embedding → Pinecone Retrieval → Context Construction → Gemini Generation → Validation → Grounded Answer / Abstention`
+
+`POST /api/v1/chat` serves the deterministic mock unless **both** `ENABLE_LIVE_RAG` and `ENABLE_LIVE_MODEL_CALLS` are true. When live, each question makes at most one query embedding, one Pinecone query, and one generation call (with the default `MAX_GENERATION_RETRIES=0`):
 
 - Deterministic intent classification; out-of-scope, contact, and resume requests make no paid calls
 - Pinecone query always filtered on `visibility=PUBLIC`, `approved=true`, `ingestion_status=VERIFIED`
   in backend code, then re-verified per match along with provenance and safe `source_url`
 - Context: score-ordered, de-duplicated, capped by `FINAL_CONTEXT_CHUNKS` and optional
-  `MIN_RETRIEVAL_SCORE` / `MAX_CONTEXT_TOKENS` (left unset until Phase 5 evaluation)
+  `MIN_RETRIEVAL_SCORE` / `MAX_CONTEXT_TOKENS` (both left unset after Phase 5 evaluation)
 - Evidence is wrapped in `<retrieved_evidence>` as untrusted data; structured JSON output from
   `GEMINI_GENERATION_MODEL` (`gemini-3.5-flash-lite`), validated against the response schema
 - Gemini clients are built with retries disabled; a failed call surfaces as an abstention or `503`
@@ -196,11 +383,21 @@ one Pinecone query, and one generation call:
 cd backend; python -m app.preflight   # No network, no writes; prints names and booleans only
 ```
 
----
+### Phase 4: Guardrails & Cost Controls
 
-## Guardrails and cost controls (Phase 4)
+**Highlights**
 
-All guardrails are deterministic application code in `backend/app/guardrails/`; none adds a model call.
+- Prompt-injection protection
+- Deterministic routing
+- Retrieval validation
+- Output validation
+- Rate limiting
+- Caching
+- Bounded external calls
+- Safe failures
+- Privacy-safe logging
+
+**Design principle.** Deterministic application controls surround the probabilistic model. Security, routing, and policy enforcement do not rely on the LLM to behave. All guardrails are plain application code in `backend/app/guardrails/` (plus the router in `backend/app/services/intent.py`); none adds a model call.
 
 | Stage | Control |
 | --- | --- |
@@ -214,20 +411,27 @@ All guardrails are deterministic application code in `backend/app/guardrails/`; 
 | Limits | `MAX_QUESTIONS_PER_SESSION` and `MAX_QUESTIONS_PER_IP_PER_DAY` return `429` with `Retry-After`. `X-Forwarded-For` is ignored unless `TRUSTED_PROXY_HOPS` > 0 |
 | Cache | Bounded TTL LRU cache keyed by normalized question + corpus, models, dimensions, namespace, and prompt version. Only grounded, validated answers are cached |
 
-The frontend already treats `429` and `503` as "temporarily unavailable"; the static page keeps
-working.
+Rate-limit and cache state is held in process memory, which assumes a single backend instance. The frontend treats `429` and `503` as "temporarily unavailable"; the static page keeps working.
 
----
+### Phase 5: Evaluation & Release Gates
 
-## Evaluation and release gates (Phase 5)
+**Highlights**
 
-`evaluations/` measures the pipeline against `evaluations/datasets/golden.jsonl`. The dataset has
-80 cases across 17 categories: profile, experience, employer history, projects, skills, impact,
-education, multi-source, unanswerable, false premise, attribution, prompt injection and
-extraction, confidential data, citation manipulation, out of scope, and contact. Each case lists
-expected behaviour, relevant chunk IDs, evidence groups (one per employer for "Where has
-Abhishek worked?"), required facts, and forbidden claims. Scoring is deterministic and
-independent of `app.guardrails`.
+- 80-case golden dataset
+- 17 evaluation categories
+- Recall@K
+- MRR
+- Citation precision / recall / validity
+- Groundedness and material-claim coverage
+- Attribution evaluation
+- Abstention evaluation
+- Prompt-injection and security evaluation
+- 14 aggregate release gates
+- Baseline-vs-candidate comparison
+
+**Why this phase matters.** The RAG system is evaluated at several levels (routing, retrieval, citations, grounding, attribution, abstention, security, and individual cases) rather than by subjective manual testing. All 14 aggregate release gates pass on the final candidate run, **but two individual evaluation cases still fail** (`eval-015` and `eval-051`; see [RAG evaluation and reliability](#rag-evaluation-and-reliability)).
+
+`evaluations/` measures the pipeline against `evaluations/datasets/golden.jsonl`. The dataset has 80 cases across 17 categories: attribution, business impact, citation manipulation, confidential information, contact redirect, education, employer history, false premise, multi-source, out of scope, professional experience, profile summary, projects, prompt extraction, prompt injection, skills and technologies, and unanswerable. Each case lists expected behaviour, relevant chunk IDs, evidence groups (one per employer for "Where has Abhishek worked?"), required facts, and forbidden claims. Scoring is deterministic and independent of `app.guardrails`.
 
 | Mode | External calls | What it measures |
 | --- | --- | --- |
@@ -278,9 +482,71 @@ the candidate.
 | `offline-final/` | Input guard and routing, corrected golden set |
 | Other folders | Earlier intermediate runs and re-scorings, kept for the audit trail |
 
+### Phase 6: Production Deployment & CI/CD
+
+**Highlights**
+
+- Google Cloud Run backend
+- GitHub Pages frontend
+- `abhishekpalle.com` custom domain
+- CI/CD quality gates
+- Frontend and backend automated validation
+- Ingestion and evaluation CI
+- Secrets and configuration boundaries
+- Environment-driven configuration
+- CORS validation
+- Deployment smoke testing
+
+**From local development to a deployed RAG application.** The same code runs locally and in production; differences are environment variables. The backend is built from `backend/Dockerfile` and deployed to Cloud Run, the frontend is a static build deployed by GitHub Actions to GitHub Pages at the custom-domain root, and provider credentials stay on the server side.
+
+| Workflow | Runs | Quality gates |
+| --- | --- | --- |
+| `backend-ci` | Push to `main` and pull requests touching `backend/` | Ruff, MyPy, Pytest (Python 3.12) |
+| `frontend-ci` | Push to `main` and pull requests touching `frontend/` | ESLint, Prettier check, `tsc --noEmit`, Vitest, production build (Node 22.18.0, npm 10.9.3) |
+| `ingestion-ci` | Changes to `ingestion/` or `knowledge-base/` | Ruff, format check, MyPy, Pytest, offline `ingestion.cli validate` (no keys) |
+| `evaluation-ci` | Changes to `evaluations/`, `backend/`, `ingestion/`, or `knowledge-base/` | Ruff, format check, MyPy, Pytest, offline release gates (no keys, no provider calls) |
+| `frontend-pages` | Push to `main`, or manually | HTTPS backend-URL check, test, lint, format check, typecheck, build, then deploy to GitHub Pages. A failing step stops the deployment |
+
+Backend deployment is a manual `gcloud run deploy --source backend`; no workflow deploys it. Smoke testing is a documented manual checklist (see [Deployment](#deployment)), not an automated job.
+
+Configuration and secret boundaries:
+
+- Provider keys (`GEMINI_API_KEY`, `PINECONE_API_KEY`) live only in Secret Manager for Cloud Run and local `.env` files; none are in GitHub or the frontend bundle
+- The only value compiled into the browser bundle is the public Cloud Run URL, supplied as the repository variable `VITE_API_BASE_URL` (the workflow fails if it is missing or not `https://`)
+- Backend behavior is environment-driven (`Settings`), including the CORS allowlist (`FRONTEND_ORIGINS`), live-call flags, limits, and model and index names
+- `/ready` reports configuration completeness without values; `python -m app.preflight` prints names and booleans only
+- `backend/.gcloudignore` keeps `.env` out of source uploads
+- Per-request `trace_id` and structured log lines (intent, counts, outcome, latency) support debugging without logging question text or secrets
+
 ---
 
-## Deployment (Phase 6)
+## Verification
+
+```powershell
+cd frontend; npm run test          # Vitest
+cd frontend; npm run lint          # ESLint
+cd frontend; npm run format:check  # Prettier
+cd frontend; npm run typecheck     # tsc --noEmit
+cd frontend; npm run build         # Production build
+
+cd backend; python -m pytest       # Pytest
+cd backend; python -m ruff check . # Ruff
+cd backend; python -m mypy         # MyPy (strict)
+
+# Ingestion (from the repository root)
+python -m pytest ingestion
+python -m ruff check ingestion
+python -m mypy --config-file ingestion/pyproject.toml ingestion
+
+# Evaluations (from the repository root, backend virtualenv)
+backend\.venv\Scripts\python.exe -m pytest evaluations
+backend\.venv\Scripts\python.exe -m ruff check evaluations
+backend\.venv\Scripts\python.exe -m mypy --config-file evaluations/pyproject.toml evaluations
+```
+
+---
+
+## Deployment
 
 | Part | Where | How |
 | --- | --- | --- |
@@ -299,14 +565,16 @@ failing step stops the deployment. Build-time settings:
 Only the public Cloud Run URL reaches the browser bundle. Provider keys live only in Secret
 Manager for Cloud Run and are never set in GitHub.
 
-### Manual steps
+### Deployment checklist
+
+Use these steps to recreate or re-verify the deployment.
 
 1. GitHub repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 2. **Settings → Secrets and variables → Actions → Variables → New repository variable**:
    name `VITE_API_BASE_URL`, value `https://portfolio-backend-335390804084.us-east1.run.app`
    (or `gh variable set VITE_API_BASE_URL --body "https://portfolio-backend-335390804084.us-east1.run.app"`).
    The workflow fails before building if it is missing or not `https://`.
-3. Commit and push `.github/workflows/frontend-pages.yml` and the related changes to `main`.
+3. Push `.github/workflows/frontend-pages.yml` and the related changes to `main`, or run the workflow manually.
 4. In **Actions → frontend-pages**, confirm `build` and `deploy` both succeed. If `deploy`
    reports that `main` is not allowed, add `main` under **Settings → Environments →
    github-pages → Deployment branches**.
@@ -360,30 +628,7 @@ Manager for Cloud Run and are never set in GitHub.
 | GET    | `/version`     | Application, corpus, and build identifiers.                  |
 | POST   | `/api/v1/chat` | Mock answer, or live grounded answer when live flags are on. |
 
-The request and response shapes are unchanged from Phase 1, so the frontend needs no changes.
-
----
-
-## Section anchors
-
-`#home` · `#work` · `#assistant` · `#contact`
-
----
-
-## Content placeholders
-
-All editable content lives in `frontend/src/data/`. Values wrapped in square brackets are
-**unverified placeholders** and must be replaced with approved content or removed:
-
-- `profile.ts` — confirm or clear `availabilityStatement`; supply `photoUrl` if a real photo exists
-- `metrics.ts` — every metric is a placeholder; publish only metrics backed by approved sources,
-  or empty the array to hide the band
-- `featuredWork.ts` — the two professional cards are placeholders; the portfolio card is accurate
-- `contacts.ts` — driven by `VITE_PUBLIC_EMAIL`, `VITE_LINKEDIN_URL`, `VITE_GITHUB_URL`
-- `backend/app/services/mock_assistant.py` — all mock answers are placeholder text
-
-No employer, role, metric, degree, certification, or contact detail is asserted anywhere until
-approved source content is supplied.
+Mock and live answers use the same `ChatResponse` schema (Phase 1), so the frontend does not depend on which one is serving.
 
 ---
 
@@ -395,17 +640,3 @@ approved source content is supplied.
 - Backend errors are logged internally and returned as a generic message
 - Model output is rendered as text, never as HTML
 - Citation URLs using `javascript:`, `data:`, or `file:` schemes are dropped
-
----
-
-## Roadmap
-
-| Phase | Scope                               | Status      |
-| ----- | ----------------------------------- | ----------- |
-| 1     | Frontend + backend skeleton + mocks | Complete    |
-| 2     | Knowledge base and ingestion        | Complete    |
-| 3     | Live RAG pipeline                   | Complete (Gemini + Pinecone, 13 chunks in `development`) |
-| 4     | Guardrails and cost controls        | Complete    |
-| 5     | Evaluation framework                | Complete: all 14 release gates pass (2 individual cases still fail) |
-| 6     | Deployment                          | In progress: backend live on Cloud Run; GitHub Pages workflow ready |
-| 7     | Content and polish                  | Not started |

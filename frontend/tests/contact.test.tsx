@@ -56,7 +56,7 @@ describe('configured public profiles', () => {
       'https://www.linkedin.com/in/apalle1',
     );
     expect(contactMethods.find((m) => m.channel === 'github')?.url).toBe(
-      'https://github.com/apalle1',
+      'https://github.com/abhishekpalle1',
     );
   });
 
