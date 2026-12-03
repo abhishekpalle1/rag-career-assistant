@@ -33,6 +33,18 @@ describe('App shell', () => {
     );
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
   });
+
+  it('scrolls to the section named in the URL hash on load', () => {
+    window.history.replaceState(null, '', '/#assistant');
+    const scrollIntoView = vi.mocked(window.HTMLElement.prototype.scrollIntoView);
+    scrollIntoView.mockClear();
+
+    renderApp();
+
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(scrollIntoView.mock.contexts[0]).toHaveProperty('id', 'assistant');
+    window.history.replaceState(null, '', '/');
+  });
 });
 
 describe('removed top navigation', () => {
