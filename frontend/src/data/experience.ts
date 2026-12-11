@@ -51,7 +51,7 @@ export const professionalExperience: ExperienceItem[] = [
     startDate: 'July 2016',
     endDate: 'June 2017',
     isCurrent: false,
-    role: 'Senior Data Scientist',
+    role: 'Data Scientist',
     summary:
       'Delivered data-driven capacity planning and supply chain optimization solutions for Fortune 500 clients.',
     sourceIds: ['approved-career-profile'],
