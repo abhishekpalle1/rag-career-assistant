@@ -76,7 +76,7 @@ Senior ML/AI Engineer with 8+ years building production ML and Generative AI sys
 - Built the ML training pipeline across image collection, annotation, augmentation, and transfer learning, fine-tuning Faster R-CNN in PyTorch and achieving 0.78 mAP@0.5 on held-out test data.
 - Integrated model outputs with the robotic workflow, providing paintable regions and exclusion zones for downstream painting operations.
 
-### Production Modeling Corporation, Data Scientist | July 2016 - June 2017
+### Production Modeling Corporation, Senior Data Scientist | July 2016 - June 2017
 
 - Developed a Python-based simulation model to identify automotive assembly-line bottlenecks, recommending process changes projected to increase throughput by 12 vehicles per hour.
 - Built a Python-based linear programming model to optimize product allocation from distribution centers to customers, enabling more efficient supply chain planning.
