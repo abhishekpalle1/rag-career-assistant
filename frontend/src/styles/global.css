@@ -570,14 +570,26 @@ a {
   border-color: var(--color-border-strong);
 }
 
-.chat-message__line + .chat-message__line {
+.chat-message__block + .chat-message__block {
   margin-top: var(--space-2);
 }
 
-.chat-message__bullet {
-  display: list-item;
-  margin-left: var(--space-5);
+.chat-message__heading {
+  font-weight: 600;
+}
+
+.chat-message__list {
+  margin: 0;
+  padding-left: var(--space-5);
   list-style: disc;
+}
+
+.chat-message__list--ordered {
+  list-style: decimal;
+}
+
+.chat-message__bullet + .chat-message__bullet {
+  margin-top: var(--space-1);
 }
 
 .chat-message__notice {

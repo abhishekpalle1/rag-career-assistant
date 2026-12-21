@@ -55,6 +55,8 @@ _REPAIRABLE_VALIDATION = frozenset(
 )
 _SUGGESTION_UNSAFE_RE = re.compile(r"<|>|\b(?:https?|javascript|data|file)\s*:", re.IGNORECASE)
 _DISPLAY_MARKER_RE = re.compile(r"[ \t]*\[\s*C\d+(?:\s*,\s*C\d+)*\s*\]")
+# A "- " list item the model ran into the previous text, right after a colon or citation marker.
+_INLINE_ITEM_RE = re.compile(r"(:|\[\s*C\d+(?:\s*,\s*C\d+)*\s*\])[ \t]+-[ \t]+(?=\S)")
 # The only model-written text allowed without citations: a bounded statement of missing evidence.
 _EVIDENCE_ABSENCE_RE = re.compile(
     r"I could not find [^\[\]\d\n<>]{1,120} in Abhishek['\u2019]s approved r[eé]sum[eé]\."
@@ -304,7 +306,7 @@ def _grounded_response(
         if citation_id(i) in used
     ]
     return ChatResponse(
-        answer=strip_citation_markers(answer_text),
+        answer=strip_citation_markers(restore_list_breaks(answer_text)),
         citations=citations,
         suggested_questions=_clean_suggestions(generated.suggested_questions),
         intent=intent,
@@ -314,10 +316,34 @@ def _grounded_response(
     )
 
 
+def restore_list_breaks(answer: str) -> str:
+    """Put model-written "- " items that were run together on one line back on their own lines.
+
+    Only a line whose run of two or more items starts after a lead-in colon changes, and only
+    when every resulting item keeps its own citation marker; other prose and dashes stay inline.
+    """
+    lines = []
+    for line in answer.split("\n"):
+        matches = list(_INLINE_ITEM_RE.finditer(line))
+        if len(matches) >= 2 and matches[0].group(1) == ":":
+            split = _INLINE_ITEM_RE.sub(r"\1\n- ", line).split("\n")
+            if all(_DISPLAY_MARKER_RE.search(item) for item in split[1:]):
+                line = "\n".join(split)
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def strip_citation_markers(answer: str) -> str:
-    """Recruiter-facing text, after citation validation. Citations stay in the response."""
-    lines = (re.sub(r"[ \t]{2,}", " ", line).strip() for line in answer.split("\n"))
-    return "\n".join(_DISPLAY_MARKER_RE.sub("", line).strip() for line in lines)
+    """Recruiter-facing text, after citation validation. Citations stay in the response.
+
+    An indented line keeps a two-space indent so it can continue the list item above it.
+    """
+    cleaned = []
+    for line in answer.split("\n"):
+        text = _DISPLAY_MARKER_RE.sub("", re.sub(r"[ \t]{2,}", " ", line).strip()).strip()
+        indent = "  " if text and line[:1] in (" ", "\t") else ""
+        cleaned.append(indent + text)
+    return "\n".join(cleaned)
 
 
 def _to_citation(cid: str, chunk: RetrievedChunk) -> Citation:

@@ -63,6 +63,31 @@ def test_evidence_is_delimited_numbered_and_cannot_close_the_wrapper() -> None:
     assert rendered.rstrip().endswith("Recruiter question (untrusted): Q [removed]")
 
 
+def test_project_heading_and_portfolio_type_reach_the_model_with_naming_rules() -> None:
+    multi_agent = "Governed Multi-Agent Customer Support System"
+    project = chunk(
+        "c-mas",
+        0.9,
+        experience_type="PORTFOLIO",
+        section="SELECTED PROJECTS",
+        heading_path=f"ABHISHEK PALLE > SELECTED PROJECTS > {multi_agent}",
+    )
+
+    rendered = render_user_input("What is his experience with multi-agent systems?", [project])
+
+    assert (
+        "[CHUNK C1]\nsource: Resume | section: SELECTED PROJECTS | experience_type: PORTFOLIO\n"
+        f"ABHISHEK PALLE > SELECTED PROJECTS > {multi_agent}\n"
+    ) in rendered
+    for rule in (
+        "Name a project or initiative exactly as its heading gives it.",
+        "Label SELECTED PROJECTS items as portfolio projects.",
+        "TECHNICAL SKILLS evidence shows listed skills only.",
+        "Never run several list items together inside one sentence or line.",
+    ):
+        assert rule in SYSTEM_PROMPT
+
+
 # JSON Schema keywords Gemini structured output supports (Google structured-output docs).
 _GEMINI_SCHEMA_KEYWORDS = {
     "type", "properties", "required", "additionalProperties", "enum", "format",
