@@ -93,7 +93,19 @@ describe('AI career assistant', () => {
       expect(button).toHaveAttribute('type', 'button');
       expect(button).toHaveClass('suggested-question');
       expect(button).toHaveTextContent(suggestedQuestions[index]!);
+      expect(button.querySelector('.suggested-question__prompt')).toHaveAttribute(
+        'aria-hidden',
+        'true',
+      );
     }
+  });
+
+  it('keeps the input prompt glyph decorative', () => {
+    mockFetchOnce(MOCK_RESPONSE);
+    const { container } = render(<AssistantSection />);
+
+    expect(container.querySelector('.chat-panel__prompt')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('textbox', { name: 'Ask about Abhishek’s experience' })).toBeVisible();
   });
 
   it('renders one conversation column with no permanent evidence panel', () => {

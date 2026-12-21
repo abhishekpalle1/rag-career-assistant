@@ -126,6 +126,9 @@ export function ChatPanel() {
           <label className="visually-hidden" htmlFor="assistant-input">
             Ask about Abhishek’s experience
           </label>
+          <span className="chat-panel__prompt" aria-hidden="true">
+            &gt;
+          </span>
           <input
             id="assistant-input"
             className="chat-panel__input"

@@ -323,22 +323,70 @@ a {
 }
 
 .experience__list {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   list-style: none;
   margin: 0;
   padding: 0;
-  border-bottom: 1px solid var(--color-border-strong);
+}
+
+/* Timeline rail through the dot markers; it stays decorative and never carries meaning. */
+.experience__list::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--space-6) + 0.7rem);
+  bottom: var(--space-6);
+  left: 5px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(var(--color-border-strong), var(--color-border) 75%, transparent);
 }
 
 .experience-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
   padding-block: var(--space-6);
-  border-top: 1px solid var(--color-border-strong);
+  padding-left: var(--space-6);
+}
+
+/* Separators are inset past the rail so they never cross it. */
+.experience-item + .experience-item::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--space-6);
+  right: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.experience-item::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--space-6) + 0.45rem);
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-surface);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.experience-item--current::before {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  box-shadow: 0 0 0 4px var(--color-primary-soft);
+}
+
+.experience-item:hover::before {
+  border-color: var(--color-primary);
 }
 
 .experience-item__header {
@@ -377,7 +425,9 @@ a {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  font-size: 0.86rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: -0.01em;
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 }
@@ -502,7 +552,8 @@ a {
 
 .chat-panel__title {
   min-width: 0;
-  font-size: 0.97rem;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--color-text-primary);
@@ -510,10 +561,24 @@ a {
 }
 
 .chat-panel__grounding {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
   font-size: 0.82rem;
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
+}
+
+/* Decorative status light; the adjacent text states the grounding policy. */
+.chat-panel__grounding::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-success);
+  box-shadow: 0 0 0 3px var(--color-success-soft);
 }
 
 .chat-panel__transcript {
@@ -547,6 +612,7 @@ a {
   border-radius: 10px;
   background: var(--color-primary);
   color: var(--color-white);
+  font-family: var(--font-mono);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -555,19 +621,23 @@ a {
 .chat-message__bubble {
   max-width: 78%;
   min-width: 0;
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-card);
+  padding: var(--space-3) var(--space-4);
+  border-radius: 4px var(--radius-card) var(--radius-card) var(--radius-card);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   color: var(--color-text-primary);
-  font-size: 0.94rem;
+  font-size: 0.93rem;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
+/* User turns: forest tint with the "tail" corner on the speaker's side. */
 .chat-message--user .chat-message__bubble {
+  border-radius: var(--radius-card) 4px var(--radius-card) var(--radius-card);
   background: var(--color-primary-soft);
-  border-color: var(--color-border-strong);
+  border-color: transparent;
+  color: var(--color-primary-hover);
+  font-weight: 500;
 }
 
 .chat-message__block + .chat-message__block {
@@ -674,7 +744,15 @@ a {
     color 0.15s ease;
 }
 
+.suggested-question__prompt {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--color-accent);
+}
+
 .suggested-question__text {
+  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -719,6 +797,15 @@ a {
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5) var(--space-2);
   min-width: 0;
+}
+
+.chat-panel__prompt {
+  flex: none;
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-primary);
 }
 
 .chat-panel__input {
@@ -905,6 +992,14 @@ a {
 
   .chat-message__bubble {
     max-width: 100%;
+  }
+
+  .experience-item {
+    padding-left: var(--space-5);
+  }
+
+  .experience-item + .experience-item::after {
+    left: var(--space-5);
   }
 }
 

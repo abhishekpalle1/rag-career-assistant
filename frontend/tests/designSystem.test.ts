@@ -77,6 +77,10 @@ describe('Modern Forest Minimal design tokens', () => {
     expect(tokens).toContain('Inter, ui-sans-serif, system-ui');
   });
 
+  it('defines a system monospace stack for developer-console labels', () => {
+    expect(tokens).toMatch(/--font-mono:[^;]*monospace;/);
+  });
+
   it('centers the page on a ~1180px container with responsive padding', () => {
     expect(tokens).toContain('--page-max-width: 1180px;');
     expect(tokens).toContain('--page-padding-inline: 32px;');
