@@ -17,7 +17,3 @@ testpaths = ["tests"]
 python_version = "3.11"
 strict = true
 exclude = ["(^|/)tests/"]
-
-[[tool.mypy.overrides]]
-module = ["google.genai", "google.genai.*", "pinecone", "pinecone.*"]
-ignore_missing_imports = true

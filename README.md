@@ -339,7 +339,7 @@ Every file in `knowledge-base/` is Markdown with YAML front matter (`source_id`,
 
 ```powershell
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
-python -m pip install -r ingestion/requirements-dev.txt
+python -m pip install -r ingestion/requirements-dev.txt   # includes the live SDKs so mypy can type-check the adapters
 
 python -m ingestion.cli validate   # Metadata, sensitive content, chunking. No outputs, no network.
 python -m ingestion.cli ingest     # Dry run: plan + reports in ingestion/output/ (gitignored)
