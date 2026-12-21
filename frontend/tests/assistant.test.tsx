@@ -71,7 +71,13 @@ describe('AI career assistant', () => {
     for (const question of suggestedQuestions) {
       expect(screen.getByRole('button', { name: question })).toBeInTheDocument();
     }
-    expect(suggestedQuestions).toHaveLength(5);
+    expect(suggestedQuestions).toEqual([
+      'Where has Abhishek worked?',
+      'What production AI systems has he built?',
+      'What is his experience with multi-agent systems?',
+      'What is his experience with RAG?',
+      'Which technologies does he use?',
+    ]);
   });
 
   it('renders the five questions in order as semantic one-per-row buttons', () => {
