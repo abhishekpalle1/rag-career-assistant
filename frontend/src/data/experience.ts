@@ -14,9 +14,9 @@ export const professionalExperience: ExperienceItem[] = [
     startDate: 'March 2021',
     endDate: 'Present',
     isCurrent: true,
-    role: 'Senior Data Scientist',
+    role: 'Senior Data Scientist | AI/ML Engineering',
     summary:
-      'Led AI/ML initiatives for commercial insurance, delivering production NLP and LLM applications and agentic workflows in the cloud.',
+      'Architected and deployed production AI/ML systems on Google Cloud—spanning agentic AI workflows, LLM classification, fine-tuned transformers, and predictive modeling—with end-to-end ownership of orchestration, evaluation, and reliability.',
     sourceIds: ['approved-career-profile'],
     approved: true,
   },
