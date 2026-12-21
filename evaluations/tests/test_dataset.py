@@ -46,8 +46,8 @@ def test_referenced_chunks_exist_in_the_corpus(
     assert referenced <= set(corpus)
 
 
-def test_corpus_is_the_upserted_13_chunks(corpus: dict[str, CorpusChunk]) -> None:
-    assert len(corpus) == 13
+def test_corpus_is_the_upserted_12_chunks(corpus: dict[str, CorpusChunk]) -> None:
+    assert len(corpus) == 12
     assert corpus_matches_manifest(corpus, DEFAULT_MANIFEST)
 
 

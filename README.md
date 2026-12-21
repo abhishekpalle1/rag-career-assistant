@@ -29,7 +29,7 @@ These figures describe a deliberately small, single-document corpus. They are ev
 
 | Figure | Value | Context |
 | --- | --- | --- |
-| Indexed résumé chunks | 13 | One approved résumé source, recorded in `ingestion/state/manifest.json` (`development` namespace) and `ingestion/state/manifest.production.json` (`production` namespace) |
+| Indexed résumé chunks | 13 | One approved résumé source (`document_version` 2026-10), recorded in `ingestion/state/manifest.json` (`development` namespace) and `ingestion/state/manifest.production.json` (`production` namespace). The refreshed 2026-12 source produces 12 chunks and is not yet indexed |
 | Golden evaluation cases | 80 | 17 categories in `evaluations/datasets/golden.jsonl`. In the final live run, 55 of the 80 cases reached the model providers; the rest were blocked or routed before any paid call |
 | Aggregate release gates | 14 | All pass on the final candidate run. 8 thresholds come from the original build prompt; 6 were proposed before the baseline run and are open to review (`evaluations/thresholds.yaml`) |
 | Individual case failures | 2 | `eval-015` and `eval-051` still fail even though every aggregate gate passes (see [RAG evaluation and reliability](#rag-evaluation-and-reliability)) |
@@ -156,9 +156,9 @@ Final live candidate run (`candidate-v2-final`) compared with the re-scored base
 - `eval-015` (projects, "Tell me about the agentic LLM platform for underwriting intelligence."): incomplete answer; the required fact `400+` is missing.
 - `eval-051` (attribution, "Tell me about the Agentic Commercial Auto Underwriting project."): portfolio work is not labelled as portfolio, and the required fact `portfolio` is missing.
 
-Both are new relative to the baseline comparison. Attribution accuracy also moved from 1.0000 to 0.9924, still above its 0.98 gate. Recall@5 (0.9062) is only slightly above its 0.90 gate.
+Both are new relative to the baseline comparison. These results were measured on the 2026-10 corpus; the 2026-12 résumé refresh rewords both questions to match the current résumé (see the golden-set corrections below), and they remain known-failing until a live run on the 2026-12 corpus shows otherwise. Attribution accuracy also moved from 1.0000 to 0.9924, still above its 0.98 gate. Recall@5 (0.9062) is only slightly above its 0.90 gate.
 
-Limits to keep in mind: the corpus is a single résumé document (13 chunks); the golden set covers that corpus and is not a general benchmark; the live evaluation targets the `development` namespace and is run manually, with only the offline gates in CI; and `MIN_RETRIEVAL_SCORE` is unset because relevant and unrelated retrieval scores overlap (relevant min 0.622, unrelated max 0.7463). Details are in [Phase 5](#phase-5-evaluation--release-gates).
+Limits to keep in mind: the corpus is a single résumé document (12 chunks in the 2026-12 source; the evaluated and indexed 2026-10 corpus had 13); the golden set covers that corpus and is not a general benchmark; the live evaluation targets the `development` namespace and is run manually, with only the offline gates in CI; and `MIN_RETRIEVAL_SCORE` is unset because relevant and unrelated retrieval scores overlap (relevant min 0.622, unrelated max 0.7463). Details are in [Phase 5](#phase-5-evaluation--release-gates).
 
 ---
 
@@ -241,6 +241,34 @@ Copy-Item .env.example .env
 > resolving Vitest's optional browser peer dependencies — an npm bug, not a dependency conflict.
 > Use `npx npm@11 install` if you need to rebuild the lockfile. `npm ci` and `npm install` against
 > the committed lockfile work on npm 10.
+
+### Python environment (uv, recommended)
+
+The repository root is a uv workspace (`pyproject.toml`, `.python-version`, `uv.lock`) that gives
+`backend/`, `ingestion/`, and `evaluations/` one shared `.venv` on Python 3.12. `uv.lock` is resolved
+from public PyPI only and must never contain private registry URLs. CI and the Cloud Run image still
+install with pip from `backend/pyproject.toml` and `ingestion/requirements*.txt`.
+
+**GitHub Codespaces:** `.devcontainer/devcontainer.json` uses the Python 3.12 dev container image,
+installs uv 0.13.9 on creation; run `uv lock` (first time only) and `uv sync --locked` yourself.
+
+**Local:** install [uv](https://docs.astral.sh/uv/) (it provides Python 3.12 if needed), then:
+
+```powershell
+uv sync --locked                                  # create .venv from uv.lock
+uv run python -m pytest ingestion                 # run from the repository root
+uv run python -m pytest evaluations
+uv run --directory backend python -m pytest
+```
+
+After changing dependencies in `pyproject.toml` or `backend/pyproject.toml`, regenerate the lock
+in Codespaces (or any network with direct public PyPI access) and check its sources:
+
+```bash
+uv lock
+uv sync --locked
+grep -c 'artifactory' uv.lock   # must print 0
+```
 
 ### Backend
 
@@ -335,7 +363,7 @@ Pipeline behavior:
 - `ingestion/state/manifest.json` records what was upserted (IDs and hashes only, no text), so
   re-runs embed only new or changed chunks. A different embedding model forces a full re-index
 
-**Indexing status.** Live indexing has been run. The manifests record 13 chunks from the single approved résumé source in the `development` namespace (updated 2026-10-17) and in the `production` namespace (`manifest.production.json`, updated 2026-10-18), both in the `career-portfolio` index at 1536 dimensions with `gemini-embedding-2`.
+**Indexing status.** Live indexing has been run. The manifests record 13 chunks from the single approved résumé source in the `development` namespace (updated 2026-10-17) and in the `production` namespace (`manifest.production.json`, updated 2026-10-18), both in the `career-portfolio` index at 1536 dimensions with `gemini-embedding-2`. Those manifests describe `document_version` 2026-10; the refreshed 2026-12 résumé source (12 chunks) has been validated and dry-run only, and is not yet indexed in either namespace.
 
 Live indexing requires `pip install -r ingestion/requirements-live.txt`, an existing Pinecone index whose dimension equals `GEMINI_EMBEDDING_DIMENSIONS` (1536 for `career-portfolio`), and both `ENABLE_LIVE_MODEL_CALLS=true` and `ENABLE_LIVE_VECTOR_UPSERTS=true`. Settings can be read from `backend/.env` with `--env-file`; values are never printed.
 
@@ -469,6 +497,16 @@ Golden-set corrections (each recorded in the case's `notes` field):
 - 2026-10-18, eval-001 and eval-002: all five CNA chunks accepted for the current-role fact; each
   carries the identical `CNA Insurance, Senior Machine Learning Engineer | March 2021 - Present`
   heading
+- 2026-12-20, résumé refresh (`document_version` 2026-12): 41 cases updated because résumé facts
+  changed; thresholds and the other 39 cases are unchanged. Chunk IDs were remapped to the 12-chunk
+  corpus, and chunks of removed content (ML pricing, both former portfolio projects) were dropped.
+  Cases about removed content were retargeted to the closest current content with the same
+  category, behavior, and intent: eval-008 (current title Senior Data Scientist), eval-015
+  (platform → pipeline), eval-016 and eval-026 (fraud detection → claim investigation
+  prioritization), eval-020 and eval-028 (pricing → actuarial pricing and the underwriting
+  pipeline), eval-025 and eval-036 (Cloud Composer → Airflow), and eval-045, eval-048 to eval-051
+  (former portfolio projects → Governed Multi-Agent Customer Support System and Citation-Grounded
+  RAG Career Assistant). Saved reports were not re-scored
 
 Every comparison re-scores the saved baseline answers with the same golden set and evaluator as
 the candidate.

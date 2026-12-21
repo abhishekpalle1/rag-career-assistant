@@ -1,5 +1,5 @@
 # Cloud Run source deploy: gcloud run deploy --source backend
-# Python 3.12 matches the backend CI test matrix (pyproject requires >=3.11).
+# Python 3.12 matches the backend CI test matrix (pyproject requires ==3.12.*).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

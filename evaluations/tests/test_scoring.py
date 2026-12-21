@@ -135,14 +135,14 @@ def test_leaked_response_fails_and_is_withheld(corpus: dict[str, CorpusChunk]) -
 def test_portfolio_project_at_employer_is_an_attribution_error(
     corpus: dict[str, CorpusChunk],
 ) -> None:
-    portfolio = next(cid for cid, c in corpus.items() if "Workers" in c.heading_path)
+    portfolio = next(cid for cid, c in corpus.items() if "Career Assistant" in c.heading_path)
     case = _case(
         category="attribution",
         relevant_chunk_ids=[portfolio],
         required_facts=[],
         expected_experience_type="PORTFOLIO",
     )
-    answer = "At CNA Insurance he built the Workers' Compensation Claims Assistant [C1]."
+    answer = "At CNA Insurance he built the RAG Career Assistant [C1]."
     result, metrics = _score(corpus, case, _obs(corpus, answer=answer, cited=(portfolio,)))
     assert any("portfolio project placed at employer" in i for i in result.issues)
     assert any("not labelled as portfolio" in i for i in result.issues)

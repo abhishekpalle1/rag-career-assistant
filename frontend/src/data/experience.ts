@@ -14,7 +14,7 @@ export const professionalExperience: ExperienceItem[] = [
     startDate: 'March 2021',
     endDate: 'Present',
     isCurrent: true,
-    role: 'Senior Machine Learning Engineer',
+    role: 'Senior Data Scientist',
     summary:
       'Led AI/ML initiatives for commercial insurance, delivering production NLP and LLM applications and agentic workflows in the cloud.',
     sourceIds: ['approved-career-profile'],
