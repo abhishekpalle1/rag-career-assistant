@@ -8,7 +8,7 @@ export function ExperienceItem({ item }: ExperienceItemProps) {
   const roleId = `${item.id}-role`;
 
   return (
-    <li className="experience-item">
+    <li className={`experience-item${item.isCurrent ? ' experience-item--current' : ''}`}>
       <div className="experience-item__header">
         <p className="experience-item__organization">
           {item.organization}
