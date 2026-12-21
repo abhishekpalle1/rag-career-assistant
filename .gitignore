@@ -11,6 +11,9 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.venv*/
+build/
+*.whl
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
@@ -30,3 +33,6 @@ Thumbs.db
 # Folders
 source-documents/
 ingestion/output/
+
+# Private source documents (résumé originals) outside source-documents/
+*.docx

@@ -3,60 +3,56 @@
   "embedding_model": "gemini-embedding-2@1536d",
   "pinecone_index": "career-portfolio",
   "pinecone_namespace": "development",
-  "updated_at": "2026-10-17T15:45:03+00:00",
+  "updated_at": "2026-12-21T15:28:57+00:00",
   "offline": false,
   "chunks": {
     "resume-abhishek-palle-current--education--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "368e6661988219fc386fa72e098f61637030ac5960da70fce123f382ab95c4b3"
+      "content_hash": "8c3f382d21dec793e8a069143984ea789adc53b015064148fc978cd57f6fb201"
     },
-    "resume-abhishek-palle-current--selected-projects--agentic-commercial-auto-underwriting--001": {
+    "resume-abhishek-palle-current--selected-projects--citation-grounded-rag-career-assistant--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "cb07950e9fc834b39fc9cea033f8504c60cadd6c8252205a96462911ebcd62cd"
+      "content_hash": "3287bd5d4a084ea65e86dedd5c47861e1206398db24e08d1b425f30eb09ac228"
     },
-    "resume-abhishek-palle-current--selected-projects--policy-grounded-workers-compensation-claims-assistant--001": {
+    "resume-abhishek-palle-current--selected-projects--governed-multi-agent-customer-support-system--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "8a63b119d6344fff80ca456c402d8c284ac6626437f77e12810655badccb8904"
+      "content_hash": "915abfafd5e90862f5947dfec925165b152a4a65409c4df4e76722a02aeb38f5"
     },
     "resume-abhishek-palle-current--summary--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "42b74feb5c76a6b49ebfd73df39e0a786fc50d2143f70767ea8eefd2826b5ae4"
+      "content_hash": "b8717044fbdcbc1c2379f172b67369a9aff9bb47508db8923c05089218535226"
     },
     "resume-abhishek-palle-current--technical-skills--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "20de567f7173a9123b4754578039c9b8d9e61ce0aacfbe15aad7c2286535d89b"
+      "content_hash": "d5ceb4210e8b6fab5ab22def5a504e967ef7994276c449ddcc15385310784bbc"
     },
-    "resume-abhishek-palle-current--work-experience--cna-insurance-senior-machine-learning-engineer-march-2021-present--agentic-llm-platform-for-underwriting-intelligence--001": {
+    "resume-abhishek-palle-current--work-experience--cna-insurance-senior-data-scientist-ai-ml-engineering-mar-2021-present--agentic-llm-pipeline-for-underwriting-intelligence--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "d433b8930ca512cded9a00a52e3e0f790e647c8bc5e56d27bf32ebed45d42288"
+      "content_hash": "85f215f320aa0686e45552e95f0b2f128e11dc77892225336cf6afd31df371d1"
     },
-    "resume-abhishek-palle-current--work-experience--cna-insurance-senior-machine-learning-engineer-march-2021-present--explainable-fraud-detection-ranking-platform--001": {
+    "resume-abhishek-palle-current--work-experience--cna-insurance-senior-data-scientist-ai-ml-engineering-mar-2021-present--explainable-xgboost-ranking-claim-investigation-prioritization--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "f908c1bd1f6abc546cbff9a1f8ba4cb6f6530455faa5571690a07033bd4d9c98"
+      "content_hash": "b88c5e6b1bc04b17a34887fa1175be008ed9471e68a9791dd67e9a01514388d8"
     },
-    "resume-abhishek-palle-current--work-experience--cna-insurance-senior-machine-learning-engineer-march-2021-present--fine-tuned-bert-multi-label-classification-water-damage-claims--001": {
+    "resume-abhishek-palle-current--work-experience--cna-insurance-senior-data-scientist-ai-ml-engineering-mar-2021-present--fine-tuned-bert-multi-label-classification-water-damage-claims--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "cbdc4ab064a9dc1b35a4e5d2e2e848f6037463f4c573c61e6bc0c1b1eea68f18"
+      "content_hash": "9a96dc9d8d4dafff3e5f888ba8ef21ed2cf79a7a492e3b729d84c725383760df"
     },
-    "resume-abhishek-palle-current--work-experience--cna-insurance-senior-machine-learning-engineer-march-2021-present--llm-multi-label-text-classification-with-evidence-attribution-fire-loss-claims--001": {
+    "resume-abhishek-palle-current--work-experience--cna-insurance-senior-data-scientist-ai-ml-engineering-mar-2021-present--llm-multi-label-text-classification-with-evidence-attribution-fire-loss-claims--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "8f9d2a4fda8f7b110d944965f6ee2503b81f84378521e3cb519b57dd56e3e2b5"
+      "content_hash": "3640edf3b386f75784af497ca490c71847d93abf8e704cf1f60eeac9de0d7d93"
     },
-    "resume-abhishek-palle-current--work-experience--cna-insurance-senior-machine-learning-engineer-march-2021-present--ml-pricing-system-vehicle-service-contracts--001": {
+    "resume-abhishek-palle-current--work-experience--eternal-robotics-machine-learning-engineer-jul-2017-jun-2018--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "09094c8f690607abfe37c40aafedf2901c6aa60238cada2ba4059a9804e1c15b"
+      "content_hash": "e82e534eda12bf7bcef42c65fd3b50fb81062727fb37364d5ff8c3612e5fa5e9"
     },
-    "resume-abhishek-palle-current--work-experience--eternal-robotics-machine-learning-engineer-july-2017-june-2018--edge-computer-vision-for-autonomous-painting--001": {
+    "resume-abhishek-palle-current--work-experience--production-modeling-corporation-data-scientist-jul-2016-jun-2017--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "da6f22ac9d111f6e7c2af5ec5768e0973201b4f11b1f96494e4c3f3f4d8cd236"
+      "content_hash": "6d3ada31c06d970593159aac5952113dc9205a664ac78e24a9e89cc28299a881"
     },
-    "resume-abhishek-palle-current--work-experience--production-modeling-corporation-senior-data-scientist-july-2016-june-2017--001": {
+    "resume-abhishek-palle-current--work-experience--stanley-black-decker-machine-learning-intern-may-2019-dec-2019--001": {
       "source_id": "resume-abhishek-palle-current",
-      "content_hash": "642a24ec4ec4fec5d1cb8965b73a643d262549992a6d5861437082588644e2a8"
-    },
-    "resume-abhishek-palle-current--work-experience--stanley-black-decker-machine-learning-intern-may-2019-dec-2019--time-series-forecasting-and-industrial-anomaly-detection--001": {
-      "source_id": "resume-abhishek-palle-current",
-      "content_hash": "1aef1009c83cd7d6e8f8a85a2bd111b83d05a7b0a5972590370a8b26394fa4af"
+      "content_hash": "4381cff4f6480898dee9f14c1ed8c4afde00008008728dd3966e8398b2f2d9a9"
     }
   }
 }

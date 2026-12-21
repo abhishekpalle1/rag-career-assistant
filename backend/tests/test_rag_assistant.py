@@ -14,6 +14,7 @@ from app.services.rag_assistant import (
     AssistantUnavailableError,
     RagAssistant,
     make_excerpt,
+    restore_list_breaks,
     strip_citation_markers,
 )
 from tests.rag_fakes import (
@@ -353,10 +354,162 @@ def test_pruning_still_rejects_unknown_ids_listed_only_in_claims() -> None:
         ("[C2] Leading marker.", "Leading marker."),
         ("A [C1, C2, C4]", "A"),
         ("No markers [sic].", "No markers [sic]."),
+        ("- **M.S.**\n  Texas A&M University [C1]", "- **M.S.**\n  Texas A&M University"),
     ],
 )
 def test_strip_citation_markers(marked: str, clean: str) -> None:
     assert strip_citation_markers(marked) == clean
+
+
+INLINE_EMPLOYERS = (
+    "Abhishek has worked at four organizations: "
+    "- **CNA Insurance:** Senior Data Scientist | AI/ML Engineering [C1] "
+    "- **Stanley Black & Decker:** Machine Learning Intern [C3] "
+    "- **Eternal Robotics:** Machine Learning Engineer [C4] "
+    "- **Production Modeling Corporation:** Data Scientist [C5]"
+)
+LISTED_EMPLOYERS = INLINE_EMPLOYERS.replace(": -", ":\n-").replace("] -", "]\n-")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "He has worked at CNA Insurance since Mar 2021 - Present [C1].",
+        "Roles: - Senior Data Scientist [C1] and more.",
+        "He built pipelines - and evals - at CNA Insurance [C1].",
+        "Two degrees:\n- M.S. [C1]\n- B.Tech [C1]",
+        "He shipped the platform [C1] - a 5-agent system [C2] - in production [C3].",
+        "Roles: - Senior Data Scientist [C1] - Machine Learning Intern",
+        LISTED_EMPLOYERS,
+    ],
+)
+def test_restore_list_breaks_leaves_prose_and_real_lists_alone(text: str) -> None:
+    assert restore_list_breaks(text) == text
+
+
+def test_restore_list_breaks_splits_run_together_items() -> None:
+    assert restore_list_breaks(INLINE_EMPLOYERS) == LISTED_EMPLOYERS
+
+
+@pytest.mark.parametrize("text", [INLINE_EMPLOYERS, LISTED_EMPLOYERS])
+def test_employer_history_is_displayed_as_one_labelled_employer_per_line(text: str) -> None:
+    result = answer(text, claims=[claim(ids=["C1"])], citation_ids=["C1", "C3", "C4", "C5"])
+    assistant, *_ = build(EMPLOYER_CANDIDATES, result)
+
+    response = assistant.answer("Where has Abhishek worked?")
+
+    assert response.answer == (
+        "Abhishek has worked at four organizations:\n"
+        "- **CNA Insurance:** Senior Data Scientist | AI/ML Engineering\n"
+        "- **Stanley Black & Decker:** Machine Learning Intern\n"
+        "- **Eternal Robotics:** Machine Learning Engineer\n"
+        "- **Production Modeling Corporation:** Data Scientist"
+    )
+    assert [c.chunk_id for c in response.citations] == ["cna-1", "sbd", "eternal", "pmc"]
+
+
+def test_education_is_displayed_as_two_line_items() -> None:
+    education = chunk(
+        "c-edu",
+        0.9,
+        experience_type="EDUCATION",
+        section="EDUCATION",
+        heading_path="ABHISHEK PALLE > EDUCATION",
+    )
+    result = answer(
+        "He holds two degrees:\n"
+        "- **M.S. Operations Research (Data Science)**\n"
+        "  Texas A&M University, Dec 2020 [C1]\n"
+        "- **B.Tech, Mechanical Engineering**\n"
+        "  Birla Institute of Technology and Science, Pilani, May 2016 [C1]",
+        claims=[claim(experience_type="EDUCATION")],
+    )
+    assistant, *_ = build([education], result)
+
+    response = assistant.answer("What is his educational background?")
+
+    assert response.answer == (
+        "He holds two degrees:\n"
+        "- **M.S. Operations Research (Data Science)**\n"
+        "  Texas A&M University, Dec 2020\n"
+        "- **B.Tech, Mechanical Engineering**\n"
+        "  Birla Institute of Technology and Science, Pilani, May 2016"
+    )
+    assert [c.chunk_id for c in response.citations] == ["c-edu"]
+
+
+MULTI_AGENT = "Governed Multi-Agent Customer Support System"
+RAG_PROJECT = "Citation-Grounded RAG Career Assistant"
+
+
+def _project(title: str) -> RetrievedChunk:
+    return chunk(
+        "c-proj",
+        0.9,
+        experience_type="PORTFOLIO",
+        section="SELECTED PROJECTS",
+        heading_path=f"ABHISHEK PALLE > SELECTED PROJECTS > {title}",
+    )
+
+
+@pytest.mark.parametrize(
+    ("question", "title", "text"),
+    [
+        (
+            "What is his experience with building multi-agent systems?",
+            MULTI_AGENT,
+            f"His main multi-agent work is the {MULTI_AGENT}, a portfolio project [C1]. "
+            "He built a 5-agent system (OpenAI Agents SDK, Gemini) with an agent-scoped "
+            "8-tool registry and a 200-case eval harness [C1]. He diagnosed live Gemini failures "
+            "via Phoenix traces; state-based tool gating ended tool-budget exhaustion on 22 "
+            "regression cases [C1].",
+        ),
+        (
+            "What is his experience with RAG?",
+            RAG_PROJECT,
+            f"His RAG work is the {RAG_PROJECT}, a portfolio project [C1]. He deployed it on "
+            "Cloud Run with Gemini, filtered Pinecone, and input and output guardrails [C1]. "
+            "He designed an 80-case golden set with 14 release gates [C1].",
+        ),
+    ],
+)
+def test_experience_answers_keep_the_named_portfolio_project_and_citations(
+    question: str, title: str, text: str
+) -> None:
+    chunks = [_project(title), _work("cna-1", 0.5, "CNA Insurance")]
+    result = answer(text, claims=[claim(experience_type="PORTFOLIO")])
+    assistant, *_ = build(chunks, result)
+
+    response = assistant.answer(question)
+
+    assert (response.grounded, response.abstained) == (True, False)
+    assert f"{title}, a portfolio project." in response.answer
+    assert [(c.chunk_id, c.experience_type) for c in response.citations] == [
+        ("c-proj", "PORTFOLIO")
+    ]
+
+
+def test_named_portfolio_project_placed_at_an_employer_still_abstains() -> None:
+    chunks = [_project(MULTI_AGENT), _work("cna-1", 0.5, "CNA Insurance")]
+    text = f"He built the {MULTI_AGENT} at CNA Insurance [C1]."
+    assistant, *_ = build(chunks, answer(text, claims=[claim(experience_type="PORTFOLIO")]))
+
+    response = assistant.answer("What is his experience with building multi-agent systems?")
+
+    assert (response.answer, response.abstained, response.citations) == (
+        ABSTENTION_ANSWER,
+        True,
+        [],
+    )
+
+
+def test_short_single_fact_answer_is_unchanged_apart_from_markers() -> None:
+    result = answer("He has 8+ years of experience building ML systems [C1].")
+    assistant, *_ = build(result=result)
+
+    response = assistant.answer("How many years of experience does he have?")
+
+    assert response.answer == "He has 8+ years of experience building ML systems."
 
 
 def test_portfolio_claim_with_portfolio_evidence_passes() -> None:

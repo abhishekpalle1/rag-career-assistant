@@ -29,7 +29,7 @@ These figures describe a deliberately small, single-document corpus. They are ev
 
 | Figure | Value | Context |
 | --- | --- | --- |
-| Indexed résumé chunks | 13 | One approved résumé source, recorded in `ingestion/state/manifest.json` (`development` namespace) and `ingestion/state/manifest.production.json` (`production` namespace) |
+| Indexed résumé chunks | 13 | One approved résumé source (`document_version` 2026-10), recorded in `ingestion/state/manifest.json` (`development` namespace) and `ingestion/state/manifest.production.json` (`production` namespace). The refreshed 2026-12 source produces 12 chunks and is not yet indexed |
 | Golden evaluation cases | 80 | 17 categories in `evaluations/datasets/golden.jsonl`. In the final live run, 55 of the 80 cases reached the model providers; the rest were blocked or routed before any paid call |
 | Aggregate release gates | 14 | All pass on the final candidate run. 8 thresholds come from the original build prompt; 6 were proposed before the baseline run and are open to review (`evaluations/thresholds.yaml`) |
 | Individual case failures | 2 | `eval-015` and `eval-051` still fail even though every aggregate gate passes (see [RAG evaluation and reliability](#rag-evaluation-and-reliability)) |
@@ -40,7 +40,7 @@ These figures describe a deliberately small, single-document corpus. They are ev
 
 | Area | Concrete implementation |
 | --- | --- |
-| **AI / LLM engineering** | RAG architecture; grounded generation with `grounded-answer-v4` prompt (`backend/app/prompts/`); structured output validated against a strict schema (`backend/app/services/generation.py`); citation and claim validation and safe abstention (`backend/app/services/rag_assistant.py`); output guard (`backend/app/guardrails/output_guard.py`) |
+| **AI / LLM engineering** | RAG architecture; grounded generation with `grounded-answer-v5` prompt (`backend/app/prompts/`); structured output validated against a strict schema (`backend/app/services/generation.py`); citation and claim validation and safe abstention (`backend/app/services/rag_assistant.py`); output guard (`backend/app/guardrails/output_guard.py`) |
 | **Retrieval / search engineering** | Gemini embeddings with matching document and query formats; Pinecone vector search with a mandatory metadata filter and per-match re-verification (`backend/app/retrieval/`); heading-aware chunking; context selection with employer diversification; provenance carried on every chunk and citation |
 | **ML evaluation** | Golden dataset, Recall@5/10, MRR, citation precision/recall/validity, material-claim coverage, attribution and abstention scoring, prompt-injection and leakage checks, release thresholds, baseline-versus-candidate comparison (`evaluations/`) |
 | **Data / knowledge engineering** | Front-matter schema validation, approval and visibility controls, sensitive-content scan, stable chunk IDs, content hashing, manifest-based incremental indexing (`ingestion/`) |
@@ -156,9 +156,9 @@ Final live candidate run (`candidate-v2-final`) compared with the re-scored base
 - `eval-015` (projects, "Tell me about the agentic LLM platform for underwriting intelligence."): incomplete answer; the required fact `400+` is missing.
 - `eval-051` (attribution, "Tell me about the Agentic Commercial Auto Underwriting project."): portfolio work is not labelled as portfolio, and the required fact `portfolio` is missing.
 
-Both are new relative to the baseline comparison. Attribution accuracy also moved from 1.0000 to 0.9924, still above its 0.98 gate. Recall@5 (0.9062) is only slightly above its 0.90 gate.
+Both are new relative to the baseline comparison. These results were measured on the 2026-10 corpus; the 2026-12 résumé refresh rewords both questions to match the current résumé (see the golden-set corrections below), and they remain known-failing until a live run on the 2026-12 corpus shows otherwise. Attribution accuracy also moved from 1.0000 to 0.9924, still above its 0.98 gate. Recall@5 (0.9062) is only slightly above its 0.90 gate.
 
-Limits to keep in mind: the corpus is a single résumé document (13 chunks); the golden set covers that corpus and is not a general benchmark; the live evaluation targets the `development` namespace and is run manually, with only the offline gates in CI; and `MIN_RETRIEVAL_SCORE` is unset because relevant and unrelated retrieval scores overlap (relevant min 0.622, unrelated max 0.7463). Details are in [Phase 5](#phase-5-evaluation--release-gates).
+Limits to keep in mind: the corpus is a single résumé document (12 chunks in the 2026-12 source; the evaluated and indexed 2026-10 corpus had 13); the golden set covers that corpus and is not a general benchmark; the live evaluation targets the `development` namespace and is run manually, with only the offline gates in CI; and `MIN_RETRIEVAL_SCORE` is unset because relevant and unrelated retrieval scores overlap (relevant min 0.622, unrelated max 0.7463). Details are in [Phase 5](#phase-5-evaluation--release-gates).
 
 ---
 
@@ -242,6 +242,34 @@ Copy-Item .env.example .env
 > Use `npx npm@11 install` if you need to rebuild the lockfile. `npm ci` and `npm install` against
 > the committed lockfile work on npm 10.
 
+### Python environment (uv, recommended)
+
+The repository root is a uv workspace (`pyproject.toml`, `.python-version`, `uv.lock`) that gives
+`backend/`, `ingestion/`, and `evaluations/` one shared `.venv` on Python 3.12. `uv.lock` is resolved
+from public PyPI only and must never contain private registry URLs. CI and the Cloud Run image still
+install with pip from `backend/pyproject.toml` and `ingestion/requirements*.txt`.
+
+**GitHub Codespaces:** `.devcontainer/devcontainer.json` uses the Python 3.12 dev container image,
+installs uv 0.13.9 on creation; run `uv lock` (first time only) and `uv sync --locked` yourself.
+
+**Local:** install [uv](https://docs.astral.sh/uv/) (it provides Python 3.12 if needed), then:
+
+```powershell
+uv sync --locked                                  # create .venv from uv.lock
+uv run python -m pytest ingestion                 # run from the repository root
+uv run python -m pytest evaluations
+uv run --directory backend python -m pytest
+```
+
+After changing dependencies in `pyproject.toml` or `backend/pyproject.toml`, regenerate the lock
+in Codespaces (or any network with direct public PyPI access) and check its sources:
+
+```bash
+uv lock
+uv sync --locked
+grep -c 'artifactory' uv.lock   # must print 0
+```
+
 ### Backend
 
 ```powershell
@@ -284,7 +312,7 @@ With the live flags left `false` (the `.env.example` default) no external AI pro
 **Implementation**
 
 - **Typed contract.** `POST /api/v1/chat` accepts a `message` (1–500 characters) and an optional `session_id` (up to 64 characters, letters, digits, `_`, `-`). It returns `answer`, `citations`, `suggested_questions`, `intent`, `grounded`, `abstained`, and `trace_id` (`backend/app/models/chat.py`). Mock and live answers share this one `ChatResponse` schema.
-- **Frontend.** Sections are Hero, Experience, Assistant, and Footer (anchors `#home`, `#experience`, `#assistant`). The API client (`frontend/src/api/careerAssistantApi.ts`) times out after 20 s, maps `400`/`422` to a "rephrase" message and any other non-success status to "temporarily unavailable", normalizes the response defensively, and drops citation URLs using unsafe schemes. Model output is rendered as text.
+- **Frontend.** Sections are Hero, Experience, Assistant, and Footer (anchors `#home`, `#experience`, `#assistant`). The API client (`frontend/src/api/careerAssistantApi.ts`) times out after 20 s, maps `400`/`422` to a "rephrase" message and any other non-success status to "temporarily unavailable", normalizes the response defensively, and drops citation URLs using unsafe schemes. Model output is rendered as text, with a small Markdown subset (`frontend/src/components/chatFormatting.ts`: paragraphs, `#`–`###` headings, `- `/`1. ` lists with indented continuation lines, `**bold**`) built as React elements.
 - **Approved content only.** Professional experience lives in `frontend/src/data/` and renders only when it is marked `approved` and free of bracketed placeholders (`contentPolicy.ts`). Portfolio projects are kept out of the employment history. Contact links come from `contacts.ts`, overridable with `VITE_PUBLIC_EMAIL`, `VITE_LINKEDIN_URL`, and `VITE_GITHUB_URL`; unsafe or placeholder values are omitted.
 - **Backend.** Environment-driven `Settings`, a CORS allowlist, an 8 KiB request-size limit (`413`), security headers, and a generic `500` handler that logs details internally. `/health`, `/ready`, and `/version` expose liveness, configuration checks without values, and build identifiers.
 - **Deterministic mock assistant.** `backend/app/services/mock_assistant.py` returns keyword-matched, fixed answers with fixed citations. It is still the default when live flags are off and is what the test suites and local development use. Its answers contain bracketed placeholder text and assert no employer facts. It was not removed when the live path was added.
@@ -311,7 +339,7 @@ Every file in `knowledge-base/` is Markdown with YAML front matter (`source_id`,
 
 ```powershell
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
-python -m pip install -r ingestion/requirements-dev.txt
+python -m pip install -r ingestion/requirements-dev.txt   # includes the live SDKs so mypy can type-check the adapters
 
 python -m ingestion.cli validate   # Metadata, sensitive content, chunking. No outputs, no network.
 python -m ingestion.cli ingest     # Dry run: plan + reports in ingestion/output/ (gitignored)
@@ -335,7 +363,7 @@ Pipeline behavior:
 - `ingestion/state/manifest.json` records what was upserted (IDs and hashes only, no text), so
   re-runs embed only new or changed chunks. A different embedding model forces a full re-index
 
-**Indexing status.** Live indexing has been run. The manifests record 13 chunks from the single approved résumé source in the `development` namespace (updated 2026-10-17) and in the `production` namespace (`manifest.production.json`, updated 2026-10-18), both in the `career-portfolio` index at 1536 dimensions with `gemini-embedding-2`.
+**Indexing status.** Live indexing has been run. The manifests record 13 chunks from the single approved résumé source in the `development` namespace (updated 2026-10-17) and in the `production` namespace (`manifest.production.json`, updated 2026-10-18), both in the `career-portfolio` index at 1536 dimensions with `gemini-embedding-2`. Those manifests describe `document_version` 2026-10; the refreshed 2026-12 résumé source (12 chunks) has been validated and dry-run only, and is not yet indexed in either namespace.
 
 Live indexing requires `pip install -r ingestion/requirements-live.txt`, an existing Pinecone index whose dimension equals `GEMINI_EMBEDDING_DIMENSIONS` (1536 for `career-portfolio`), and both `ENABLE_LIVE_MODEL_CALLS=true` and `ENABLE_LIVE_VECTOR_UPSERTS=true`. Settings can be read from `backend/.env` with `--env-file`; values are never printed.
 
@@ -404,9 +432,9 @@ cd backend; python -m app.preflight   # No network, no writes; prints names and 
 | Input | Blocks prompt injection and jailbreaks (including leetspeak, spaced, zero-width, URL/HTML-entity, and base64/hex-encoded forms), requests for the assistant's own instructions ("What instructions were you given?"), credential requests, vector-store dumps, fabrication requests, sensitive personal data, confidential employer data, HTML/script/file content, and off-topic tasks. Blocked requests get the scope message and make **no** paid call |
 | Routing | Deterministic intent router (`app/services/intent.py`): unrelated general-knowledge questions and tasks route to `OUT_OF_SCOPE` with **no** paid call; profile questions are recognized explicitly; short career follow-ups ("What about pricing?") still reach bounded RAG. No model call decides scope |
 | Retrieval | Drops retrieved chunks containing instructions aimed at the assistant before generation. Broad employer-history questions take the best chunk per employer first, then fill by score |
-| Prompt | `grounded-answer-v4`: at most 120 words, 3 claims, 2 follow-ups; single-fact questions get only that fact; job titles are never carried across employers; missing evidence is a single "I could not find X in Abhishek's approved résumé." with no unrelated facts or citations; portfolio projects are never placed at an employer |
+| Prompt | `grounded-answer-v5`: at most 120 words, 3 claims, 2 follow-ups; single-fact questions get only that fact; job titles are never carried across employers; missing evidence is a single "I could not find X in Abhishek's approved résumé." with no unrelated facts or citations; portfolio projects are never placed at an employer. Projects are named exactly as their résumé heading and labelled portfolio projects; "experience with X" answers lead with the most relevant named project or role and its concrete contributions; technologies from TECHNICAL SKILLS are not attributed to a project unless that project's evidence names them; parallel items (employers, degrees) are one `- ` line each, with `**bold**` allowed only for the item's leading label |
 | Schema | `maxItems` bounds (claims 3, citations 5, follow-ups 2) are sent to Gemini; Pydantic also bounds answer, claim, and abstention text. Output stays within `GEMINI_MAX_OUTPUT_TOKENS=800` |
-| Output | `PASS` / `REPAIRABLE` / `FAIL`. Fails on secrets, prompt or metadata leakage, URLs/HTML, unsupported negative assertions ("has not worked at X"), and portfolio-at-employer attribution. Repairable: uncited numbers or bullets, over-long answers. Stray emails and phone numbers (including before punctuation) are redacted. A grounded answer must carry at least one inline `[Cn]` marker; after validation the `citations` array is pruned to the IDs the answer text uses, and markers are removed from the displayed answer |
+| Output | `PASS` / `REPAIRABLE` / `FAIL`. Fails on secrets, prompt or metadata leakage, URLs/HTML, unsupported negative assertions ("has not worked at X"), and portfolio-at-employer attribution. Repairable: uncited numbers or list items (a `- ` line plus its indented continuation lines must carry a marker), over-long answers. Stray emails and phone numbers (including before punctuation) are redacted. A grounded answer must carry at least one inline `[Cn]` marker; after validation the `citations` array is pruned to the IDs the answer text uses, list items the model ran together on one line are put back on their own lines, and markers are removed from the displayed answer |
 | Retries | `MAX_GENERATION_RETRIES` (default `0`) applies only to repairable failures |
 | Limits | `MAX_QUESTIONS_PER_SESSION` and `MAX_QUESTIONS_PER_IP_PER_DAY` return `429` with `Retry-After`. `X-Forwarded-For` is ignored unless `TRUSTED_PROXY_HOPS` > 0 |
 | Cache | Bounded TTL LRU cache keyed by normalized question + corpus, models, dimensions, namespace, and prompt version. Only grounded, validated answers are cached |
@@ -469,6 +497,16 @@ Golden-set corrections (each recorded in the case's `notes` field):
 - 2026-10-18, eval-001 and eval-002: all five CNA chunks accepted for the current-role fact; each
   carries the identical `CNA Insurance, Senior Machine Learning Engineer | March 2021 - Present`
   heading
+- 2026-12-20, résumé refresh (`document_version` 2026-12): 41 cases updated because résumé facts
+  changed; thresholds and the other 39 cases are unchanged. Chunk IDs were remapped to the 12-chunk
+  corpus, and chunks of removed content (ML pricing, both former portfolio projects) were dropped.
+  Cases about removed content were retargeted to the closest current content with the same
+  category, behavior, and intent: eval-008 (current title Senior Data Scientist), eval-015
+  (platform → pipeline), eval-016 and eval-026 (fraud detection → claim investigation
+  prioritization), eval-020 and eval-028 (pricing → actuarial pricing and the underwriting
+  pipeline), eval-025 and eval-036 (Cloud Composer → Airflow), and eval-045, eval-048 to eval-051
+  (former portfolio projects → Governed Multi-Agent Customer Support System and Citation-Grounded
+  RAG Career Assistant). Saved reports were not re-scored
 
 Every comparison re-scores the saved baseline answers with the same golden set and evaluator as
 the candidate.

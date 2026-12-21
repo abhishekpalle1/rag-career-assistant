@@ -94,6 +94,52 @@ def test_repairable_formatting_failures(text: str, max_characters: int, reason: 
     assert verdict(text, max_characters=max_characters) == ("REPAIRABLE", reason)
 
 
+EDUCATION_LIST = (
+    "He holds two degrees:\n"
+    "- **M.S. Operations Research (Data Science)**\n"
+    "  Texas A&M University, December 2020 [C1]\n"
+    "- **B.Tech Mechanical Engineering**\n"
+    "  Birla Institute of Technology and Science, Pilani, May 2016 [C1]"
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- M.S. Operations Research (Data Science), Texas A&M University, Dec 2020 [C1]",
+        "- **CNA Insurance:** Senior Data Scientist | AI/ML Engineering [C1]",
+        "Education:\n- B.Tech Mechanical Engineering, BITS Pilani, May 2016 [C1].",
+    ],
+)
+def test_cited_bullets_with_abbreviations_pass(text: str) -> None:
+    assert verdict(text) == ("PASS", None)
+
+
+def test_bullet_label_with_its_cited_continuation_line_passes() -> None:
+    assert verdict(EDUCATION_LIST) == ("PASS", None)
+    assert verdict(EDUCATION_LIST.replace(" [C1]", "", 1)) == ("REPAIRABLE", "uncited_fact")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Degrees:\n- **M.S. Operations Research**\n- B.Tech [C1]",
+        "Degrees:\n- **M.S. Operations Research**\nTexas A&M University [C1]",
+        "Degrees:\n- **M.S. Operations Research**\n\n  Texas A&M University [C1]",
+    ],
+)
+def test_bullet_without_marker_in_its_item_is_still_repairable(text: str) -> None:
+    assert verdict(text) == ("REPAIRABLE", "uncited_bullet")
+
+
+def test_bullet_lines_get_hard_failures_before_the_repairable_bullet_check() -> None:
+    assert verdict("- He has never used AWS [C1].") == ("FAIL", "unsupported_negative_assertion")
+    assert verdict("- Built the Commercial Auto workflow for CNA") == (
+        "FAIL",
+        "portfolio_attributed_to_employer",
+    )
+
+
 def test_emails_and_phone_numbers_are_redacted() -> None:
     result = check_output(
         "Contact someone@example.com or 555-010-0199 about CNA work [C1].",

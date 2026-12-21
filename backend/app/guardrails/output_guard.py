@@ -57,6 +57,22 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_SPLIT_RE.split(text) if s.strip()]
 
 
+def _list_items(text: str) -> list[str]:
+    """Each "- " line plus the indented, non-bullet lines directly under it."""
+    items: list[list[str]] = []
+    in_item = False
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("- "):
+            items.append([line])
+            in_item = True
+        elif in_item and stripped and line[:1] in (" ", "\t"):
+            items[-1].append(line)
+        else:
+            in_item = False
+    return ["\n".join(item) for item in items]
+
+
 def _employers(context: list[RetrievedChunk]) -> set[str]:
     employers: set[str] = set()
     for chunk in context:
@@ -106,8 +122,6 @@ def check_output(
         without_markers = _MARKER_RE.sub("", sentence)
         if re.search(r"\d", without_markers) and not _MARKER_RE.search(sentence):
             return OutputVerdict("REPAIRABLE", "uncited_fact", redacted)
-        if sentence.lstrip().startswith("- ") and not _MARKER_RE.search(sentence):
-            return OutputVerdict("REPAIRABLE", "uncited_bullet", redacted)
         if _NEGATION_RE.search(
             _ALLOWED_NEGATION_RE.sub("", without_markers)
         ) and not _DOCUMENT_RE.search(without_markers):
@@ -119,5 +133,11 @@ def check_output(
             and "portfolio" not in lowered
         ):
             return OutputVerdict("FAIL", "portfolio_attributed_to_employer", redacted)
+
+    # Per list item, not per sentence: an abbreviation such as "M.S. Operations" must not split a
+    # cited bullet into an uncited fragment, and an indented continuation line belongs to its item.
+    for item in _list_items(redacted):
+        if not _MARKER_RE.search(item):
+            return OutputVerdict("REPAIRABLE", "uncited_bullet", redacted)
 
     return OutputVerdict("PASS", None, redacted)
